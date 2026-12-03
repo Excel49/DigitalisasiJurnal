@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Portal Jurnal PKL — SMK Prakarya Internasional Bandung</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Global Navigation Header (tampil setelah login) -->
+  <header id="app-header" class="app-header hidden" role="banner">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-badge" aria-hidden="true">PI</div>
+        <div class="brand-text">
+          <span class="brand-title">Portal Jurnal PKL</span>
+          <span class="brand-subtitle">SMK Prakarya Internasional Bandung</span>
+        </div>
+      </div>
+      <div class="header-user">
+        <div class="user-meta">
+          <span id="header-user-name" class="user-name"></span>
+          <span id="header-user-role" class="user-role"></span>
+        </div>
+        <button type="button" id="btn-logout" class="btn btn-outline-light btn-sm">Keluar</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="app-main" class="app-main" role="main">
+    <!-- ==================== 1. PORTAL LOGIN TUNGGAL ==================== -->
+    <section id="view-login" class="view-section login-section" aria-labelledby="login-heading">
+      <div class="login-card">
+        <div class="login-header">
+          <div class="login-emblem" aria-hidden="true">SMK PI</div>
+          <h1 id="login-heading">Portal Jurnal PKL</h1>
+          <p class="login-school">SMK Prakarya Internasional Bandung</p>
+        </div>
+
+        <form id="login-form" class="login-form" novalidate>
+          <div id="login-error" class="alert alert-error hidden" role="alert"></div>
+
+          <div class="form-group">
+            <label for="login-id">Nomor Siswa / NIP / ID Admin</label>
+            <input
+              type="text"
+              id="login-id"
+              name="nomorInduk"
+              autocomplete="username"
+              placeholder="Masukkan Nomor Siswa / NIP / ID Admin"
+              required
+            >
+          </div>
+
+          <div class="form-group">
+            <label for="login-password">Kata Sandi</label>
+            <div class="password-wrapper">
+              <input
+                type="password"
+                id="login-password"
+                name="password"
+                autocomplete="current-password"
+                placeholder="Masukkan kata sandi"
+                required
+              >
+              <button
+                type="button"
+                id="toggle-password"
+                class="btn-toggle-pass"
+                aria-label="Tampilkan kata sandi"
+                aria-pressed="false"
+              >
+                Tampilkan
+              </button>
+            </div>
+          </div>
+
+          <button type="submit" id="btn-login-submit" class="btn btn-primary btn-block">
+            Masuk
+          </button>
+        </form>
+
+        <footer class="login-footer">
+          <p>Sistem Pencatatan &amp; Verifikasi Praktik Kerja Lapangan</p>
+        </footer>
+      </div>
+    </section>
+
+    <!-- ==================== 2. DASHBOARD SISWA ==================== -->
+    <section id="view-siswa" class="view-section hidden" aria-labelledby="siswa-heading">
+      <div class="page-header">
+        <div>
+          <h1 id="siswa-heading">Dashboard Jurnal Siswa</h1>
+          <p id="siswa-identity-line" class="page-subtitle"></p>
+        </div>
+        <div class="page-actions">
+          <button type="button" id="btn-print-siswa" class="btn btn-secondary">
+            Cetak Rekap Jurnal
+          </button>
+        </div>
+      </div>
+
+      <!-- Tab Navigasi Siswa -->
+      <nav class="tabs" role="tablist" aria-label="Menu Dashboard Siswa">
+        <button
+          type="button"
+          class="tab-btn active"
+          role="tab"
+          aria-selected="true"
+          data-tab-group="siswa"
+          data-tab-target="panel-siswa-aktif"
+        >
+          Jurnal Aktif &amp; Input Harian
+        </button>
+        <button
+          type="button"
+          class="tab-btn"
+          role="tab"
+          aria-selected="false"
+          data-tab-group="siswa"
+          data-tab-target="panel-siswa-riwayat"
+        >
+          Riwayat Edit &amp; Arsip Terhapus
+        </button>
+      </nav>
+
+      <!-- TAB 1 SISWA: JURNAL AKTIF & INPUT HARIAN -->
+      <div id="panel-siswa-aktif" class="tab-panel active" role="tabpanel">
+        <!-- Sub-view A: Form Input Harian -->
+        <article id="siswa-form-container" class="card form-card">
+          <div class="card-header">
+            <h2 id="form-section-title">Input Jurnal Kegiatan Harian</h2>
+            <span id="draft-indicator" class="draft-badge hidden">Draft tersimpan otomatis</span>
+          </div>
+
+          <div id="edit-mode-banner" class="alert alert-warning hidden" role="status">
+            <strong>Mode Perbaikan Revisi Guru:</strong>
+            <span id="edit-mode-guru-note"></span>
+            <p class="small-text">Menyimpan perubahan akan merekam versi lama ke riwayat revisi dan memerlukan tanda tangan ulang dari Pembimbing Perusahaan (Pemdis).</p>
+          </div>
+
+          <div id="form-error" class="alert alert-error hidden" role="alert"></div>
+
+          <form id="journal-form" novalidate>
+            <input type="hidden" id="field-edit-journal-id" value="">
+
+            <div class="form-grid">
+              <div class="form-group">
+                <label for="field-tanggal">Tanggal Kegiatan <span class="req">*</span></label>
+                <input type="date" id="field-tanggal" name="tanggal" required>
+              </div>
+
+              <div class="form-group">
+                <label for="field-kategori">Kategori Kegiatan <span class="req">*</span></label>
+                <select id="field-kategori" name="kategori" required>
+                  <option value="Praktik Industri / PKL">Praktik Industri / PKL</option>
+                  <option value="Pemeliharaan Perangkat">Pemeliharaan Perangkat</option>
+                  <option value="Pengembangan Sistem">Pengembangan Sistem</option>
+                  <option value="Administrasi & Dokumentasi">Administrasi &amp; Dokumentasi</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label for="field-jam-mulai">Jam Mulai <span class="req">*</span></label>
+                <input type="time" id="field-jam-mulai" name="jamMulai" required>
+              </div>
+
+              <div class="form-group">
+                <label for="field-jam-selesai">Jam Selesai <span class="req">*</span></label>
+                <input type="time" id="field-jam-selesai" name="jamSelesai" required>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="field-uraian">
+                Uraian Kegiatan <span class="req">*</span>
+                <span id="uraian-char-count" class="char-counter">0 / min. 10 karakter</span>
+              </label>
+              <textarea
+                id="field-uraian"
+                name="uraian"
+                rows="4"
+                placeholder="Tuliskan rincian pekerjaan yang dilakukan hari ini (minimal 10 karakter)..."
+                required
+              ></textarea>
+            </div>
+
+            <div class="form-group">
+              <label for="field-kendala">Kendala / Hambatan (Opsional)</label>
+              <textarea
+                id="field-kendala"
+                name="kendala"
+                rows="2"
+                placeholder="Tuliskan kendala yang ditemui jika ada..."
+              ></textarea>
+            </div>
+
+            <div id="edit-reason-group" class="form-group hidden">
+              <label for="field-edit-reason">Alasan Perubahan / Perbaikan <span class="req">*</span></label>
+              <input
+                type="text"
+                id="field-edit-reason"
+                name="editReason"
+                placeholder="Jelaskan bagian yang diperbaiki sesuai catatan guru..."
+              >
+            </div>
+
+            <div class="form-actions">
+              <button type="button" id="btn-cancel-edit" class="btn btn-outline hidden">
+                Batal Edit
+              </button>
+              <button type="submit" id="btn-to-preview" class="btn btn-primary">
+                Pratinjau &amp; Minta TTD Pemdis
+              </button>
+            </div>
+          </form>
+        </article>
+
+        <!-- Sub-view B: Layar Pratinjau Terkunci & Signature Pad (On-the-Spot Pemdis) -->
+        <article id="siswa-preview-container" class="card preview-card hidden" aria-labelledby="preview-heading">
+          <div class="preview-topbar">
+            <button type="button" id="btn-back-to-form" class="btn btn-outline">
+              &larr; Kembali (Perbaiki Isian)
+            </button>
+            <span class="badge badge-info">Mode Pengesahan Pembimbing Perusahaan</span>
+          </div>
+
+          <h2 id="preview-heading" class="preview-title">Pratinjau Dokumen Jurnal Harian</h2>
+          <p class="preview-instruction">
+            Mohon Pembimbing Perusahaan (Pemdis) memeriksa kebenaran isian kegiatan siswa di bawah ini sebelum menandatangani.
+          </p>
+
+          <!-- Dokumen Read-Only -->
+          <div id="preview-document" class="preview-document">
+            <dl class="preview-dl">
+              <div class="preview-row">
+                <dt>Nama Siswa</dt>
+                <dd id="prev-nama"></dd>
+              </div>
+              <div class="preview-row">
+                <dt>Nomor Induk / Kelas</dt>
+                <dd id="prev-identitas"></dd>
+              </div>
+              <div class="preview-row">
+                <dt>Perusahaan / Instansi</dt>
+                <dd id="prev-perusahaan"></dd>
+              </div>
+              <div class="preview-row">
+                <dt>Tanggal &amp; Waktu</dt>
+                <dd id="prev-waktu"></dd>
+              </div>
+              <div class="preview-row">
+                <dt>Kategori</dt>
+                <dd id="prev-kategori"></dd>
+              </div>
+              <div class="preview-row preview-row-full">
+                <dt>Uraian Kegiatan</dt>
+                <dd id="prev-uraian" class="preserve-lines"></dd>
+              </div>
+              <div class="preview-row preview-row-full">
+                <dt>Kendala</dt>
+                <dd id="prev-kendala" class="preserve-lines"></dd>
+              </div>
+              <div id="prev-edit-reason-row" class="preview-row preview-row-full hidden">
+                <dt>Alasan Perbaikan</dt>
+                <dd id="prev-edit-reason"></dd>
+              </div>
+            </dl>
+          </div>
+
+          <!-- Area Pengesahan Pemdis -->
+          <section class="signature-section" aria-labelledby="sig-heading">
+            <h3 id="sig-heading">Pengesahan Pembimbing Perusahaan (Pemdis)</h3>
+
+            <div id="preview-error" class="alert alert-error hidden" role="alert"></div>
+
+            <div class="form-group">
+              <label for="field-pemdis-name">Nama Pembimbing Perusahaan (Pemdis) <span class="req">*</span></label>
+              <input
+                type="text"
+                id="field-pemdis-name"
+                name="pemdisName"
+                placeholder="Masukkan nama lengkap Pembimbing Perusahaan"
+                required
+              >
+            </div>
+
+            <div class="form-group">
+              <label for="signature-canvas">Tanda Tangan Digital Pemdis <span class="req">*</span></label>
+              <div class="signature-pad-wrapper">
+                <canvas
+                  id="signature-canvas"
+                  width="400"
+                  height="180"
+                  aria-label="Area tanda tangan digital Pembimbing Perusahaan"
+                ></canvas>
+                <div class="signature-pad-footer">
+                  <span id="signature-status" class="sig-status">Silakan bubuhkan tanda tangan di dalam kotak</span>
+                  <button type="button" id="btn-clear-signature" class="btn btn-outline btn-sm">
+                    Hapus Coretan
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-actions">
+              <button type="button" id="btn-submit-signed" class="btn btn-success btn-lg">
+                Tanda Tangani &amp; Setujui
+              </button>
+            </div>
+          </section>
+        </article>
+
+        <!-- Daftar Jurnal Aktif Siswa -->
+        <section class="card list-card" aria-labelledby="siswa-list-heading">
+          <div class="card-header">
+            <h2 id="siswa-list-heading">Daftar Jurnal Aktif Saya</h2>
+            <div class="filter-inline">
+              <select id="siswa-filter-status" aria-label="Filter status jurnal">
+                <option value="ALL">Semua Status</option>
+                <option value="Menunggu_Guru">Menunggu Guru</option>
+                <option value="Disetujui_Final">Disetujui Final</option>
+                <option value="Revisi_Guru">Revisi Guru</option>
+              </select>
+            </div>
+          </div>
+          <div id="siswa-journal-list" class="journal-list"></div>
+        </section>
+      </div>
+
+      <!-- TAB 2 SISWA: RIWAYAT EDIT & ARSIP TERHAPUS -->
+      <div id="panel-siswa-riwayat" class="tab-panel hidden" role="tabpanel">
+        <section class="card list-card" aria-labelledby="siswa-rev-heading">
+          <div class="card-header">
+            <h2 id="siswa-rev-heading">Riwayat Perubahan (Edit) Jurnal Saya</h2>
+          </div>
+          <div id="siswa-revisions-list" class="audit-list"></div>
+        </section>
+
+        <section class="card list-card" aria-labelledby="siswa-del-heading">
+          <div class="card-header">
+            <h2 id="siswa-del-heading">Arsip Jurnal Terhapus Saya</h2>
+          </div>
+          <div id="siswa-deleted-list" class="audit-list"></div>
+        </section>
+      </div>
+    </section>
+
+    <!-- ==================== 3. DASHBOARD GURU PEMBIMBING ==================== -->
+    <section id="view-guru" class="view-section hidden" aria-labelledby="guru-heading">
+      <div class="page-header">
+        <div>
+          <h1 id="guru-heading">Dashboard Validasi Guru Pembimbing</h1>
+          <p class="page-subtitle">Verifikasi jurnal PKL aktif yang telah disahkan oleh Pembimbing Perusahaan.</p>
+        </div>
+      </div>
+
+      <div id="guru-stats" class="stats-grid"></div>
+
+      <section class="card list-card" aria-labelledby="guru-list-heading">
+        <div class="card-header toolbar-wrap">
+          <h2 id="guru-list-heading">Daftar Jurnal Aktif Siswa</h2>
+          <div class="toolbar-controls">
+            <input
+              type="search"
+              id="guru-search"
+              placeholder="Cari nama siswa, NIS, atau uraian..."
+              aria-label="Cari jurnal siswa"
+            >
+            <select id="guru-filter-status" aria-label="Filter status jurnal">
+              <option value="ALL">Semua Status</option>
+              <option value="Menunggu_Guru">Menunggu Validasi</option>
+              <option value="Disetujui_Final">Disetujui Final</option>
+              <option value="Revisi_Guru">Perlu Revisi</option>
+            </select>
+          </div>
+        </div>
+        <div id="guru-journal-list" class="journal-list"></div>
+      </section>
+    </section>
+
+    <!-- ==================== 4. DASHBOARD AUDIT ADMIN ==================== -->
+    <section id="view-admin" class="view-section hidden" aria-labelledby="admin-heading">
+      <div class="page-header">
+        <div>
+          <h1 id="admin-heading">Dashboard Audit Administrator</h1>
+          <p class="page-subtitle">Pemantauan penuh jurnal aktif, log riwayat revisi, dan arsip data terhapus (soft-delete).</p>
+        </div>
+      </div>
+
+      <div id="admin-stats" class="stats-grid"></div>
+
+      <nav class="tabs" role="tablist" aria-label="Menu Dashboard Admin">
+        <button
+          type="button"
+          class="tab-btn active"
+          role="tab"
+          aria-selected="true"
+          data-tab-group="admin"
+          data-tab-target="panel-admin-aktif"
+        >
+          Semua Jurnal Aktif
+        </button>
+        <button
+          type="button"
+          class="tab-btn"
+          role="tab"
+          aria-selected="false"
+          data-tab-group="admin"
+          data-tab-target="panel-admin-revisi"
+        >
+          Log Riwayat Revisi
+        </button>
+        <button
+          type="button"
+          class="tab-btn"
+          role="tab"
+          aria-selected="false"
+          data-tab-group="admin"
+          data-tab-target="panel-admin-deleted"
+        >
+          Arsip Data Terhapus
+        </button>
+      </nav>
+
+      <!-- Tab 1 Admin: Semua Jurnal Aktif -->
+      <div id="panel-admin-aktif" class="tab-panel active" role="tabpanel">
+        <section class="card list-card">
+          <div class="card-header toolbar-wrap">
+            <h2>Semua Jurnal Aktif</h2>
+            <div class="toolbar-controls">
+              <select id="admin-filter-siswa" aria-label="Filter siswa">
+                <option value="ALL">Semua Siswa</option>
+              </select>
+              <select id="admin-filter-status" aria-label="Filter status">
+                <option value="ALL">Semua Status</option>
+                <option value="Menunggu_Guru">Menunggu Guru</option>
+                <option value="Disetujui_Final">Disetujui Final</option>
+                <option value="Revisi_Guru">Revisi Guru</option>
+              </select>
+            </div>
+          </div>
+          <div id="admin-aktif-list" class="journal-list"></div>
+        </section>
+      </div>
+
+      <!-- Tab 2 Admin: Log Riwayat Revisi -->
+      <div id="panel-admin-revisi" class="tab-panel hidden" role="tabpanel">
+        <section class="card list-card">
+          <div class="card-header toolbar-wrap">
+            <h2>Log Riwayat Revisi (Audit Trail)</h2>
+            <div class="toolbar-controls">
+              <select id="admin-revisi-filter-siswa" aria-label="Filter siswa log revisi">
+                <option value="ALL">Semua Siswa</option>
+              </select>
+            </div>
+          </div>
+          <div id="admin-revisi-list" class="audit-list"></div>
+        </section>
+      </div>
+
+      <!-- Tab 3 Admin: Arsip Data Terhapus -->
+      <div id="panel-admin-deleted" class="tab-panel hidden" role="tabpanel">
+        <section class="card list-card">
+          <div class="card-header toolbar-wrap">
+            <h2>Arsip Data Terhapus (Soft-Delete)</h2>
+            <div class="toolbar-controls">
+              <select id="admin-deleted-filter-siswa" aria-label="Filter siswa arsip terhapus">
+                <option value="ALL">Semua Siswa</option>
+              </select>
+            </div>
+          </div>
+          <div id="admin-deleted-list" class="audit-list"></div>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== MODAL DIALOG GLOBAL ==================== -->
+  <div id="app-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 id="modal-title">Konfirmasi</h3>
+        <button type="button" id="modal-close-x" class="btn-icon" aria-label="Tutup dialog">&times;</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+      <div id="modal-error" class="alert alert-error hidden" role="alert"></div>
+      <div class="modal-footer">
+        <button type="button" id="modal-cancel" class="btn btn-outline">Batal</button>
+        <button type="button" id="modal-confirm" class="btn btn-primary">Simpan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- ==================== LAYOUT CETAK (@media print) ==================== -->
+  <section id="print-area" class="print-only" aria-hidden="true">
+    <div class="print-letterhead">
+      <div class="print-school-name">SMK PRAKARYA INTERNASIONAL BANDUNG</div>
+      <div class="print-doc-title">REKAPITULASI JURNAL KEGIATAN PRAKTIK KERJA LAPANGAN (PKL)</div>
+      <div class="print-school-addr">Jl. Inhoftank No. 46-146, Pelindung Hewan, Kec. Astanaanyar, Kota Bandung</div>
+    </div>
+
+    <div id="print-student-meta" class="print-meta"></div>
+
+    <table class="print-table">
+      <thead>
+        <tr>
+          <th style="width: 4%;">No</th>
+          <th style="width: 12%;">Tanggal &amp; Waktu</th>
+          <th style="width: 14%;">Kategori</th>
+          <th style="width: 30%;">Uraian Kegiatan &amp; Kendala</th>
+          <th style="width: 22%;">Pengesahan Pemdis</th>
+          <th style="width: 18%;">Status Validasi Guru</th>
+        </tr>
+      </thead>
+      <tbody id="print-table-body"></tbody>
+    </table>
+
+    <div id="print-footer-sign" class="print-footer-sign"></div>
+  </section>
+
+  <script src="app.js"></script>
+</body>
+</html>
