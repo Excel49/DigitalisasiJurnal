@@ -1,0 +1,129 @@
+@php
+  $itemClass = match($journal->status) {
+      'Disetujui_Final' => 'is-approved',
+      'Revisi_Guru' => 'is-revision',
+      default => 'is-waiting',
+  };
+  $badgeClass = match($journal->status) {
+      'Disetujui_Final' => 'badge-approved',
+      'Revisi_Guru' => 'badge-revision',
+      default => 'badge-waiting',
+  };
+  $showStudentIdentity = ($viewerRole ?? 'SISWA') !== 'SISWA';
+@endphp
+
+<article class="journal-item {{ $itemClass }}">
+  <div class="journal-top">
+    <div>
+      @if ($showStudentIdentity)
+        <div class="journal-meta-title">
+          {{ $journal->nama_siswa }} ({{ $journal->nomor_induk }}) &mdash; {{ $journal->kelas }}
+        </div>
+        <div class="journal-meta-sub">
+          {{ $journal->tanggal->format('d/m/Y') }} &bull; {{ $journal->jam_mulai }} &ndash; {{ $journal->jam_selesai }} &bull; {{ $journal->perusahaan }}
+        </div>
+      @else
+        <div class="journal-meta-title">
+          {{ $journal->tanggal->format('d/m/Y') }} &bull; {{ $journal->jam_mulai }} &ndash; {{ $journal->jam_selesai }}
+        </div>
+        <div class="journal-meta-sub">
+          {{ $journal->kategori }} &bull; {{ $journal->perusahaan }}
+        </div>
+      @endif
+    </div>
+
+    <div class="journal-badges">
+      <span class="badge badge-info">{{ $journal->kategori }}</span>
+      <span class="badge badge-muted">v{{ $journal->version }}</span>
+      <span class="badge {{ $badgeClass }}">{{ $journal->status_label }}</span>
+    </div>
+  </div>
+
+  <div class="journal-body">
+    <div class="journal-content">
+      <span class="journal-label">Uraian Kegiatan</span>
+      <p class="preserve-lines">{{ $journal->uraian }}</p>
+
+      @if ($journal->kendala)
+        <span class="journal-label">Kendala</span>
+        <p class="preserve-lines">{{ $journal->kendala }}</p>
+      @endif
+
+      @if ($journal->status === 'Revisi_Guru' && $journal->guru_note)
+        <div class="guru-note-box revision">
+          <strong>Catatan Revisi Guru:</strong> {{ $journal->guru_note }}
+        </div>
+      @elseif ($journal->status === 'Disetujui_Final')
+        <div class="guru-note-box approved">
+          <strong>Disetujui Final oleh:</strong> {{ $journal->guru_approved_by ?? '-' }}
+          ({{ $journal->guru_approved_at ? $journal->guru_approved_at->format('d/m/Y H:i') : '-' }})
+          @if ($journal->guru_note)
+            <div>Catatan: {{ $journal->guru_note }}</div>
+          @endif
+        </div>
+      @endif
+    </div>
+
+    <div class="sig-box">
+      <img
+        class="sig-thumb"
+        src="{{ $journal->signature_data }}"
+        alt="TTD Pemdis {{ $journal->pemdis_name }}"
+        data-modal-type="zoom-sig"
+        data-src="{{ $journal->signature_data }}"
+        data-pemdis="{{ $journal->pemdis_name }}"
+      >
+      <div class="sig-caption">{{ $journal->pemdis_name }}</div>
+      <div class="sig-time">TTD: {{ $journal->signed_at->format('d/m/Y H:i') }}</div>
+    </div>
+  </div>
+
+  @if (($viewerRole ?? '') === 'SISWA')
+    @if ($journal->isEditableBySiswa())
+      <div class="journal-footer">
+        <span class="lock-info">Terbuka untuk perbaikan sesuai catatan guru.</span>
+        <div class="item-actions">
+          <a href="{{ route('siswa.dashboard', ['edit' => $journal->id]) }}" class="btn btn-primary btn-sm">
+            Edit &amp; TTD Ulang
+          </a>
+          <button
+            type="button"
+            class="btn btn-danger btn-sm"
+            data-modal-type="soft-delete"
+            data-url="{{ route('siswa.journals.soft-delete', $journal) }}"
+          >
+            Hapus
+          </button>
+        </div>
+      </div>
+    @else
+      <div class="journal-footer">
+        <span class="lock-info">
+          Terkunci &mdash; tidak dapat diedit atau dihapus karena berstatus {{ $journal->status_label }}.
+        </span>
+      </div>
+    @endif
+  @elseif (($viewerRole ?? '') === 'GURU' && $journal->status === 'Menunggu_Guru')
+    <div class="journal-footer">
+      <span class="lock-info">Menunggu keputusan validasi Guru Pembimbing.</span>
+      <div class="item-actions">
+        <button
+          type="button"
+          class="btn btn-warning btn-sm"
+          data-modal-type="guru-revise"
+          data-url="{{ route('guru.journals.revise', array_merge(['journal' => $journal->id], request()->only(['status', 'search']))) }}"
+        >
+          Minta Revisi
+        </button>
+        <button
+          type="button"
+          class="btn btn-success btn-sm"
+          data-modal-type="guru-approve"
+          data-url="{{ route('guru.journals.approve', array_merge(['journal' => $journal->id], request()->only(['status', 'search']))) }}"
+        >
+          Setujui Final
+        </button>
+      </div>
+    </div>
+  @endif
+</article>
