@@ -10,6 +10,8 @@
       default => 'badge-waiting',
   };
   $showStudentIdentity = ($viewerRole ?? 'SISWA') !== 'SISWA';
+  $activities = $journal->current_activities;
+  $dateSlug = $journal->tanggal->format('Y-m-d');
 @endphp
 
 <article class="journal-item {{ $itemClass }}">
@@ -27,13 +29,13 @@
           {{ $journal->tanggal->format('d/m/Y') }} &bull; {{ $journal->jam_mulai }} &ndash; {{ $journal->jam_selesai }}
         </div>
         <div class="journal-meta-sub">
-          {{ $journal->kategori }} &bull; {{ $journal->perusahaan }}
+          {{ $journal->perusahaan }}
         </div>
       @endif
     </div>
 
     <div class="journal-badges">
-      <span class="badge badge-info">{{ $journal->kategori }}</span>
+      <span class="badge badge-info">{{ $activities->count() }} Kegiatan &bull; {{ $journal->total_photos_count }} Foto</span>
       <span class="badge badge-muted">v{{ $journal->version }}</span>
       <span class="badge {{ $badgeClass }}">{{ $journal->status_label }}</span>
     </div>
@@ -41,13 +43,58 @@
 
   <div class="journal-body">
     <div class="journal-content">
-      <span class="journal-label">Uraian Kegiatan</span>
-      <p class="preserve-lines">{{ $journal->uraian }}</p>
+      <div class="activity-display-list">
+        @foreach ($activities as $act)
+          @php
+            $photoItems = $act->photo_items;
+          @endphp
+          <div class="activity-display-block">
+            <div class="activity-display-text">
+              <div class="activity-display-head">
+                <span>Kegiatan #{{ $act->urutan }}</span>
+                <span>&bull; {{ $act->jam_mulai }} &ndash; {{ $act->jam_selesai }}</span>
+                <span>&bull; {{ $act->kategori }}</span>
+              </div>
+              <p class="preserve-lines">{{ $act->uraian }}</p>
+              @if ($act->kendala)
+                <p class="preserve-lines" style="color: var(--text-muted); font-size: 0.84rem;">
+                  <strong>Kendala:</strong> {{ $act->kendala }}
+                </p>
+              @endif
+            </div>
 
-      @if ($journal->kendala)
-        <span class="journal-label">Kendala</span>
-        <p class="preserve-lines">{{ $journal->kendala }}</p>
-      @endif
+            <div class="activity-photos-gallery is-compact">
+              @foreach ($photoItems as $pIdx => $p)
+                @php
+                  $dlFilename = "jurnal-{$dateSlug}-{$p['filename']}";
+                @endphp
+                <div class="gallery-photo-card">
+                  <img
+                    class="gallery-photo-img"
+                    src="{{ $p['url'] }}"
+                    alt="Foto #{{ $pIdx + 1 }} Kegiatan #{{ $act->urutan }}"
+                    data-modal-type="zoom-photo"
+                    data-src="{{ $p['url'] }}"
+                    data-download-url="{{ $p['download_url'] }}"
+                    data-download-name="{{ $dlFilename }}"
+                    data-caption="Foto Dokumentasi — Kegiatan #{{ $act->urutan }} Foto #{{ $pIdx + 1 }} ({{ $journal->tanggal->format('d/m/Y') }})"
+                  >
+                  <div class="gallery-photo-bar">
+                    <span class="gallery-photo-label">Foto #{{ $pIdx + 1 }}</span>
+                    <a
+                      href="{{ $p['download_url'] }}"
+                      @if ($p['is_data_uri']) download="{{ $dlFilename }}" @endif
+                      class="photo-download-btn"
+                    >
+                      Unduh
+                    </a>
+                  </div>
+                </div>
+              @endforeach
+            </div>
+          </div>
+        @endforeach
+      </div>
 
       @if ($journal->status === 'Revisi_Guru' && $journal->guru_note)
         <div class="guru-note-box revision">
@@ -83,7 +130,7 @@
       <div class="journal-footer">
         <span class="lock-info">Terbuka untuk perbaikan sesuai catatan guru.</span>
         <div class="item-actions">
-          <a href="{{ route('siswa.dashboard', ['edit' => $journal->id]) }}" class="btn btn-primary btn-sm">
+          <a href="{{ route('siswa.journals.create', ['edit' => $journal->id]) }}" class="btn btn-primary btn-sm">
             Edit &amp; TTD Ulang
           </a>
           <button

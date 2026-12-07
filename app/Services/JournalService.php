@@ -3,58 +3,150 @@
 namespace App\Services;
 
 use App\Models\Journal;
+use App\Models\JournalActivity;
 use App\Models\JournalRevision;
 use App\Models\User;
 use App\Support\SignatureValidator;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class JournalService
 {
     /**
-     * Validasi isian dasar jurnal harian.
+     * Validasi tanggal dan daftar kegiatan (minimal 1 kegiatan, setiap kegiatan wajib ada foto).
      *
      * @param array<string, mixed> $input
-     * @return array<string, string|null>
+     * @param array<int, string> $allowedExistingPhotos Daftar photo_path lama milik jurnal saat mode edit
+     * @return array{tanggal: string, activities: array<int, array<string, mixed>>}
      * @throws ValidationException
      */
-    public function validateJournalInput(array $input): array
+    public function validateJournalActivitiesInput(array $input, array $allowedExistingPhotos = []): array
     {
         $errors = [];
 
         $tanggal = trim((string) ($input['tanggal'] ?? ''));
-        $jamMulai = trim((string) ($input['jam_mulai'] ?? ''));
-        $jamSelesai = trim((string) ($input['jam_selesai'] ?? ''));
-        $kategori = trim((string) ($input['kategori'] ?? ''));
-        $uraian = trim((string) ($input['uraian'] ?? ''));
-        $kendalaRaw = trim((string) ($input['kendala'] ?? ''));
-        $kendala = $kendalaRaw !== '' ? $kendalaRaw : null;
-
         if ($tanggal === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggal)) {
             $errors['tanggal'] = ['Tanggal kegiatan wajib diisi dengan format yang benar.'];
         }
 
-        if (!in_array($kategori, Journal::ALLOWED_CATEGORIES, true)) {
-            $errors['kategori'] = ['Kategori kegiatan tidak valid.'];
+        $rawActivities = $input['activities'] ?? null;
+        if (!is_array($rawActivities) || count($rawActivities) === 0) {
+            throw ValidationException::withMessages(array_merge($errors, [
+                'activities' => ['Minimal harus terdapat 1 kegiatan harian beserta foto dokumentasinya.'],
+            ]));
         }
 
-        $startMin = $this->timeToMinutes($jamMulai);
-        $endMin = $this->timeToMinutes($jamSelesai);
+        $validatedActivities = [];
+        $idx = 0;
 
-        if ($startMin === null) {
-            $errors['jam_mulai'] = ['Format jam mulai tidak valid.'];
-        }
-        if ($endMin === null) {
-            $errors['jam_selesai'] = ['Format jam selesai tidak valid.'];
-        }
-        if ($startMin !== null && $endMin !== null && $endMin <= $startMin) {
-            $errors['jam_selesai'] = ['Jam selesai wajib lebih besar dari jam mulai.'];
-        }
+        foreach (array_values($rawActivities) as $item) {
+            $num = $idx + 1;
+            if (!is_array($item)) {
+                $errors["activities.{$idx}"] = ["Format data kegiatan #{$num} tidak valid."];
+                $idx++;
+                continue;
+            }
 
-        if (mb_strlen($uraian) < 10) {
-            $errors['uraian'] = ['Uraian kegiatan wajib diisi minimal 10 karakter.'];
+            $kategori = trim((string) ($item['kategori'] ?? ''));
+            $jamMulai = trim((string) ($item['jam_mulai'] ?? ''));
+            $jamSelesai = trim((string) ($item['jam_selesai'] ?? ''));
+            $uraian = trim((string) ($item['uraian'] ?? ''));
+            $kendalaRaw = trim((string) ($item['kendala'] ?? ''));
+            $kendala = $kendalaRaw !== '' ? $kendalaRaw : null;
+
+            if (!in_array($kategori, Journal::ALLOWED_CATEGORIES, true)) {
+                $errors["activities.{$idx}.kategori"] = ["Kategori pada Kegiatan #{$num} tidak valid."];
+            }
+
+            $startMin = $this->timeToMinutes($jamMulai);
+            $endMin = $this->timeToMinutes($jamSelesai);
+
+            if ($startMin === null) {
+                $errors["activities.{$idx}.jam_mulai"] = ["Format jam mulai pada Kegiatan #{$num} tidak valid."];
+            }
+            if ($endMin === null) {
+                $errors["activities.{$idx}.jam_selesai"] = ["Format jam selesai pada Kegiatan #{$num} tidak valid."];
+            }
+            if ($startMin !== null && $endMin !== null && $endMin <= $startMin) {
+                $errors["activities.{$idx}.jam_selesai"] = ["Jam selesai pada Kegiatan #{$num} wajib lebih besar dari jam mulai."];
+            }
+
+            if (mb_strlen($uraian) < 10) {
+                $errors["activities.{$idx}.uraian"] = ["Uraian pada Kegiatan #{$num} wajib diisi minimal 10 karakter."];
+            }
+
+            // Validasi Foto Dokumentasi (Minimal 1 foto, mendukung multi-foto per kegiatan)
+            $uploadedFiles = [];
+            if (isset($item['photos']) && is_array($item['photos'])) {
+                foreach ($item['photos'] as $f) {
+                    if ($f instanceof UploadedFile) {
+                        $uploadedFiles[] = $f;
+                    }
+                }
+            }
+            if (isset($item['photo']) && $item['photo'] instanceof UploadedFile) {
+                $uploadedFiles[] = $item['photo'];
+            }
+
+            $keptExistingPaths = [];
+            if (isset($item['existing_photo_paths']) && is_array($item['existing_photo_paths'])) {
+                foreach ($item['existing_photo_paths'] as $ep) {
+                    $cleanEp = trim((string) $ep);
+                    if ($cleanEp !== '' && in_array($cleanEp, $allowedExistingPhotos, true) && !in_array($cleanEp, $keptExistingPaths, true)) {
+                        $keptExistingPaths[] = $cleanEp;
+                    }
+                }
+            }
+            $singleExisting = trim((string) ($item['existing_photo_path'] ?? ''));
+            if ($singleExisting !== '' && in_array($singleExisting, $allowedExistingPhotos, true) && !in_array($singleExisting, $keptExistingPaths, true)) {
+                $keptExistingPaths[] = $singleExisting;
+            }
+
+            $totalPhotoCandidates = count($keptExistingPaths) + count($uploadedFiles);
+            if ($totalPhotoCandidates === 0) {
+                $errors["activities.{$idx}.photo"] = ["Minimal 1 foto dokumentasi pada Kegiatan #{$num} wajib diunggah."];
+            } elseif ($totalPhotoCandidates > 10) {
+                $errors["activities.{$idx}.photo"] = ["Jumlah foto pada Kegiatan #{$num} maksimal 10 foto."];
+            }
+
+            foreach ($uploadedFiles as $fIdx => $uploadedPhoto) {
+                $fNum = $fIdx + 1;
+                if (!$uploadedPhoto->isValid()) {
+                    $errors["activities.{$idx}.photo"] = ["Unggahan foto #{$fNum} pada Kegiatan #{$num} gagal diproses."];
+                    break;
+                }
+
+                $sizeBytes = $uploadedPhoto->getSize() ?: 0;
+                if ($sizeBytes > 5 * 1024 * 1024) {
+                    $errors["activities.{$idx}.photo"] = ["Ukuran foto #{$fNum} pada Kegiatan #{$num} maksimal 5 MB."];
+                    break;
+                }
+
+                $mime = strtolower((string) $uploadedPhoto->getMimeType());
+                $allowedMimes = ['image/jpeg', 'image/png', 'image/webp'];
+                if (!in_array($mime, $allowedMimes, true)) {
+                    $errors["activities.{$idx}.photo"] = ["Foto #{$fNum} pada Kegiatan #{$num} harus berformat JPG, PNG, atau WEBP."];
+                    break;
+                }
+            }
+
+            $validatedActivities[] = [
+                'urutan' => $num,
+                'kategori' => $kategori,
+                'jam_mulai' => $jamMulai,
+                'jam_selesai' => $jamSelesai,
+                'uraian' => $uraian,
+                'kendala' => $kendala,
+                'uploaded_photos' => $uploadedFiles,
+                'existing_photo_paths' => $keptExistingPaths,
+            ];
+
+            $idx++;
         }
 
         if (!empty($errors)) {
@@ -63,11 +155,7 @@ class JournalService
 
         return [
             'tanggal' => $tanggal,
-            'jam_mulai' => $jamMulai,
-            'jam_selesai' => $jamSelesai,
-            'kategori' => $kategori,
-            'uraian' => $uraian,
-            'kendala' => $kendala,
+            'activities' => $validatedActivities,
         ];
     }
 
@@ -101,7 +189,7 @@ class JournalService
     }
 
     /**
-     * Membuat jurnal baru yang telah ditandatangani oleh Pemdis.
+     * Membuat jurnal baru beserta seluruh item kegiatan dan fotonya.
      *
      * @param array<string, mixed> $payload
      */
@@ -111,43 +199,65 @@ class JournalService
             throw new AuthorizationException('Hanya siswa yang dapat membuat jurnal kegiatan harian.');
         }
 
-        $validInput = $this->validateJournalInput($payload);
+        $validated = $this->validateJournalActivitiesInput($payload);
         $validApproval = $this->validatePemdisApproval(
             $payload['pemdis_name'] ?? null,
             $payload['signature_data'] ?? null
         );
 
-        return Journal::create([
-            'user_id' => $actor->id,
-            'nomor_induk' => $actor->nomor_induk,
-            'nama_siswa' => $actor->nama,
-            'kelas' => $actor->kelas,
-            'perusahaan' => $actor->perusahaan ?? '-',
-            'tanggal' => $validInput['tanggal'],
-            'jam_mulai' => $validInput['jam_mulai'],
-            'jam_selesai' => $validInput['jam_selesai'],
-            'kategori' => $validInput['kategori'],
-            'uraian' => $validInput['uraian'],
-            'kendala' => $validInput['kendala'],
-            'status' => Journal::STATUS_MENUNGGU_GURU,
-            'pemdis_name' => $validApproval['pemdis_name'],
-            'signature_data' => $validApproval['signature_data'],
-            'signed_at' => now(),
-            'guru_note' => null,
-            'guru_approved_by' => null,
-            'guru_approved_at' => null,
-            'version' => 1,
-            'is_deleted' => false,
-            'deleted_at' => null,
-            'deleted_reason' => null,
-        ]);
+        return DB::transaction(function () use ($actor, $validated, $validApproval) {
+            $storedActivities = $this->storeActivityPhotos($validated['activities']);
+            $summary = $this->summarizeActivities($storedActivities);
+
+            $journal = Journal::create([
+                'user_id' => $actor->id,
+                'nomor_induk' => $actor->nomor_induk,
+                'nama_siswa' => $actor->nama,
+                'kelas' => $actor->kelas,
+                'perusahaan' => $actor->perusahaan ?? '-',
+                'tanggal' => $validated['tanggal'],
+                'jam_mulai' => $summary['jam_mulai'],
+                'jam_selesai' => $summary['jam_selesai'],
+                'kategori' => $summary['kategori'],
+                'uraian' => $summary['uraian'],
+                'kendala' => $summary['kendala'],
+                'status' => Journal::STATUS_MENUNGGU_GURU,
+                'pemdis_name' => $validApproval['pemdis_name'],
+                'signature_data' => $validApproval['signature_data'],
+                'signed_at' => now(),
+                'guru_note' => null,
+                'guru_approved_by' => null,
+                'guru_approved_at' => null,
+                'version' => 1,
+                'is_deleted' => false,
+                'deleted_at' => null,
+                'deleted_reason' => null,
+            ]);
+
+            foreach ($storedActivities as $act) {
+                JournalActivity::create([
+                    'journal_id' => $journal->id,
+                    'journal_version' => 1,
+                    'urutan' => $act['urutan'],
+                    'kategori' => $act['kategori'],
+                    'jam_mulai' => $act['jam_mulai'],
+                    'jam_selesai' => $act['jam_selesai'],
+                    'uraian' => $act['uraian'],
+                    'kendala' => $act['kendala'],
+                    'photo_path' => $act['photo_path'],
+                    'photo_paths' => $act['photo_paths'],
+                ]);
+            }
+
+            return $journal->load('activities');
+        });
     }
 
     /**
      * Mengedit jurnal berstatus Revisi_Guru milik siswa:
-     * - Merekam snapshot versi lama (termasuk TTD lama) ke journal_revisions
+     * - Merekam snapshot versi lama (termasuk seluruh kegiatan + foto lama + TTD lama) ke journal_revisions
      * - Menaikkan version + 1
-     * - Menyimpan TTD Pemdis baru dan mengembalikan status ke Menunggu_Guru
+     * - Menyimpan kegiatan versi baru (tanpa menghapus kegiatan/foto lama) & TTD Pemdis baru
      *
      * @param array<string, mixed> $payload
      */
@@ -169,7 +279,6 @@ class JournalService
             ]);
         }
 
-        $validInput = $this->validateJournalInput($payload);
         $reason = trim((string) ($payload['reason'] ?? ''));
         if ($reason === '') {
             throw ValidationException::withMessages([
@@ -177,12 +286,19 @@ class JournalService
             ]);
         }
 
+        $allowedExistingPhotos = $journal->current_activities
+            ->flatMap(fn (JournalActivity $act) => $act->all_photo_paths)
+            ->unique()
+            ->values()
+            ->all();
+
+        $validated = $this->validateJournalActivitiesInput($payload, $allowedExistingPhotos);
         $validApproval = $this->validatePemdisApproval(
             $payload['pemdis_name'] ?? null,
             $payload['signature_data'] ?? null
         );
 
-        return DB::transaction(function () use ($journal, $validInput, $validApproval, $reason) {
+        return DB::transaction(function () use ($journal, $validated, $validApproval, $reason) {
             JournalRevision::create([
                 'journal_id' => $journal->id,
                 'user_id' => $journal->user_id,
@@ -195,13 +311,32 @@ class JournalService
                 'changed_at' => now(),
             ]);
 
+            $newVersion = $journal->version + 1;
+            $storedActivities = $this->storeActivityPhotos($validated['activities']);
+            $summary = $this->summarizeActivities($storedActivities);
+
+            foreach ($storedActivities as $act) {
+                JournalActivity::create([
+                    'journal_id' => $journal->id,
+                    'journal_version' => $newVersion,
+                    'urutan' => $act['urutan'],
+                    'kategori' => $act['kategori'],
+                    'jam_mulai' => $act['jam_mulai'],
+                    'jam_selesai' => $act['jam_selesai'],
+                    'uraian' => $act['uraian'],
+                    'kendala' => $act['kendala'],
+                    'photo_path' => $act['photo_path'],
+                    'photo_paths' => $act['photo_paths'],
+                ]);
+            }
+
             $journal->update([
-                'tanggal' => $validInput['tanggal'],
-                'jam_mulai' => $validInput['jam_mulai'],
-                'jam_selesai' => $validInput['jam_selesai'],
-                'kategori' => $validInput['kategori'],
-                'uraian' => $validInput['uraian'],
-                'kendala' => $validInput['kendala'],
+                'tanggal' => $validated['tanggal'],
+                'jam_mulai' => $summary['jam_mulai'],
+                'jam_selesai' => $summary['jam_selesai'],
+                'kategori' => $summary['kategori'],
+                'uraian' => $summary['uraian'],
+                'kendala' => $summary['kendala'],
                 'status' => Journal::STATUS_MENUNGGU_GURU,
                 'pemdis_name' => $validApproval['pemdis_name'],
                 'signature_data' => $validApproval['signature_data'],
@@ -209,10 +344,10 @@ class JournalService
                 'guru_note' => null,
                 'guru_approved_by' => null,
                 'guru_approved_at' => null,
-                'version' => $journal->version + 1,
+                'version' => $newVersion,
             ]);
 
-            return $journal->fresh();
+            return $journal->fresh(['activities']);
         });
     }
 
@@ -263,7 +398,7 @@ class JournalService
                 'deleted_reason' => $cleanReason,
             ]);
 
-            return $journal->fresh();
+            return $journal->fresh(['activities']);
         });
     }
 
@@ -291,7 +426,7 @@ class JournalService
             'guru_approved_at' => now(),
         ]);
 
-        return $journal->fresh();
+        return $journal->fresh(['activities']);
     }
 
     /**
@@ -323,7 +458,7 @@ class JournalService
             'guru_approved_at' => null,
         ]);
 
-        return $journal->fresh();
+        return $journal->fresh(['activities']);
     }
 
     /**
@@ -334,7 +469,7 @@ class JournalService
      */
     public function getActiveJournals(User $actor, array $filters = []): Collection
     {
-        $query = Journal::query()->active();
+        $query = Journal::query()->with('activities')->active();
 
         if ($actor->isSiswa()) {
             if (isset($filters['user_id']) && (int) $filters['user_id'] !== $actor->id) {
@@ -408,7 +543,7 @@ class JournalService
             throw new AuthorizationException('Akses ditolak: Guru Pembimbing tidak diizinkan mengakses arsip jurnal terhapus.');
         }
 
-        $query = Journal::query()->archivedDeleted();
+        $query = Journal::query()->with('activities')->archivedDeleted();
 
         if ($actor->isSiswa()) {
             if ($targetUserId !== null && $targetUserId !== $actor->id) {
@@ -426,10 +561,112 @@ class JournalService
     }
 
     /**
+     * Menyimpan file unggahan foto kegiatan ke disk public tanpa menghapus foto lama.
+     *
+     * @param array<int, array<string, mixed>> $validatedActivities
+     * @return array<int, array<string, mixed>>
+     */
+    private function storeActivityPhotos(array $validatedActivities): array
+    {
+        $result = [];
+        foreach ($validatedActivities as $item) {
+            /** @var array<int, string> $allPaths */
+            $allPaths = array_values($item['existing_photo_paths'] ?? []);
+
+            /** @var array<int, UploadedFile> $uploadedList */
+            $uploadedList = $item['uploaded_photos'] ?? [];
+            foreach ($uploadedList as $uploaded) {
+                if ($uploaded instanceof UploadedFile) {
+                    $allPaths[] = $uploaded->store('journal-photos/' . now()->format('Y/m'), 'public');
+                }
+            }
+
+            $result[] = [
+                'urutan' => $item['urutan'],
+                'kategori' => $item['kategori'],
+                'jam_mulai' => $item['jam_mulai'],
+                'jam_selesai' => $item['jam_selesai'],
+                'uraian' => $item['uraian'],
+                'kendala' => $item['kendala'],
+                'photo_path' => $allPaths[0],
+                'photo_paths' => $allPaths,
+            ];
+        }
+
+        return $result;
+    }
+
+    /**
+     * Menyusun ringkasan agregat untuk kolom utama tabel journals.
+     *
+     * @param array<int, array<string, mixed>> $activities
+     * @return array{jam_mulai: string, jam_selesai: string, kategori: string, uraian: string, kendala: string|null}
+     */
+    private function summarizeActivities(array $activities): array
+    {
+        $starts = array_column($activities, 'jam_mulai');
+        $ends = array_column($activities, 'jam_selesai');
+        sort($starts);
+        rsort($ends);
+
+        $uniqueCategories = array_values(array_unique(array_column($activities, 'kategori')));
+        if (count($uniqueCategories) === 1) {
+            $kategoriSummary = $uniqueCategories[0];
+        } else {
+            $kategoriSummary = Str::limit(
+                $uniqueCategories[0] . ' (+' . (count($uniqueCategories) - 1) . ' kategori)',
+                95,
+                ''
+            );
+        }
+
+        if (count($activities) === 1) {
+            $uraianSummary = $activities[0]['uraian'];
+        } else {
+            $lines = [];
+            foreach ($activities as $a) {
+                $lines[] = "{$a['urutan']}. [{$a['jam_mulai']}–{$a['jam_selesai']}] {$a['uraian']}";
+            }
+            $uraianSummary = implode("\n", $lines);
+        }
+
+        $kendalaList = [];
+        foreach ($activities as $a) {
+            if (!empty($a['kendala'])) {
+                $kendalaList[] = count($activities) > 1
+                    ? "Kegiatan #{$a['urutan']}: {$a['kendala']}"
+                    : $a['kendala'];
+            }
+        }
+
+        return [
+            'jam_mulai' => $starts[0],
+            'jam_selesai' => $ends[0],
+            'kategori' => $kategoriSummary,
+            'uraian' => $uraianSummary,
+            'kendala' => !empty($kendalaList) ? implode("\n", $kendalaList) : null,
+        ];
+    }
+
+    /**
      * @return array<string, mixed>
      */
     private function buildSnapshot(Journal $journal): array
     {
+        $activitiesSnapshot = $journal->current_activities
+            ->map(fn (JournalActivity $act) => [
+                'urutan' => $act->urutan,
+                'kategori' => $act->kategori,
+                'jam_mulai' => $act->jam_mulai,
+                'jam_selesai' => $act->jam_selesai,
+                'uraian' => $act->uraian,
+                'kendala' => $act->kendala,
+                'photo_path' => $act->photo_path,
+                'photo_paths' => $act->all_photo_paths,
+            ])
+            ->values()
+            ->all();
+
         return [
             'tanggal' => $journal->tanggal->format('Y-m-d'),
             'jam_mulai' => $journal->jam_mulai,
@@ -440,6 +677,7 @@ class JournalService
             'pemdis_name' => $journal->pemdis_name,
             'signature_data' => $journal->signature_data,
             'status' => $journal->status,
+            'activities' => $activitiesSnapshot,
         ];
     }
 

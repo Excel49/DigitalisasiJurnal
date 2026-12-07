@@ -1,6 +1,7 @@
 @extends('layouts.app')
 
 @section('title', 'Dashboard Audit Admin — Portal Jurnal PKL SMK PI')
+@section('breadcrumb', 'Audit Administrator')
 
 @section('content')
 <div class="page-header">

@@ -6,6 +6,8 @@
       default => 'Menunggu Guru',
   };
   $snapDate = !empty($snap['tanggal']) ? \Carbon\Carbon::parse($snap['tanggal'])->format('d/m/Y') : '-';
+  $snapDateSlug = !empty($snap['tanggal']) ? $snap['tanggal'] : 'snapshot';
+  $snapActivities = $snap['activities'] ?? [];
 @endphp
 
 <article class="journal-item">
@@ -32,15 +34,74 @@
     <div class="journal-content">
       <p><strong>Alasan:</strong> {{ $revision->reason }}</p>
       <p>
-        <strong>Tanggal &amp; Waktu:</strong>
-        {{ $snapDate }} ({{ $snap['jam_mulai'] ?? '-' }} &ndash; {{ $snap['jam_selesai'] ?? '-' }}) &bull; {{ $snap['kategori'] ?? '-' }}
+        <strong>Tanggal Pelaksanaan:</strong> {{ $snapDate }} ({{ $snap['jam_mulai'] ?? '-' }} &ndash; {{ $snap['jam_selesai'] ?? '-' }})
       </p>
-      <span class="journal-label">Uraian Sebelum Diubah</span>
-      <p class="preserve-lines">{{ $snap['uraian'] ?? '-' }}</p>
 
-      @if (!empty($snap['kendala']))
-        <span class="journal-label">Kendala Sebelum Diubah</span>
-        <p class="preserve-lines">{{ $snap['kendala'] }}</p>
+      @if (!empty($snapActivities))
+        <div class="activity-display-list">
+          @foreach ($snapActivities as $act)
+            @php
+              $rawPaths = !empty($act['photo_paths']) && is_array($act['photo_paths'])
+                  ? $act['photo_paths']
+                  : (!empty($act['photo_path']) ? [$act['photo_path']] : []);
+              $urutanNum = $act['urutan'] ?? $loop->iteration;
+            @endphp
+            <div class="activity-display-block">
+              <div class="activity-display-text">
+                <div class="activity-display-head">
+                  <span>Kegiatan #{{ $urutanNum }}</span>
+                  <span>&bull; {{ $act['jam_mulai'] ?? '-' }} &ndash; {{ $act['jam_selesai'] ?? '-' }}</span>
+                  <span>&bull; {{ $act['kategori'] ?? '-' }}</span>
+                </div>
+                <p class="preserve-lines">{{ $act['uraian'] ?? '-' }}</p>
+                @if (!empty($act['kendala']))
+                  <p class="preserve-lines" style="color: var(--text-muted); font-size: 0.84rem;">
+                    <strong>Kendala:</strong> {{ $act['kendala'] }}
+                  </p>
+                @endif
+              </div>
+
+              @if (!empty($rawPaths))
+                <div class="activity-photos-gallery is-compact">
+                  @foreach ($rawPaths as $pIdx => $rawPath)
+                    @php
+                      $isData = str_starts_with($rawPath, 'data:image/');
+                      $pUrl = $isData ? $rawPath : route('media.activity-photo', ['path' => $rawPath]);
+                      $dlUrl = $isData ? $rawPath : route('media.activity-photo', ['path' => $rawPath, 'download' => 1]);
+                      $ext = $isData ? (str_starts_with($rawPath, 'data:image/svg') ? 'svg' : 'png') : (pathinfo($rawPath, PATHINFO_EXTENSION) ?: 'jpg');
+                      $dlName = "jurnal-{$snapDateSlug}-v{$revision->version_number}-kegiatan-{$urutanNum}-foto-" . ($pIdx + 1) . ".{$ext}";
+                    @endphp
+                    <div class="gallery-photo-card">
+                      <img
+                        class="gallery-photo-img"
+                        src="{{ $pUrl }}"
+                        alt="Foto Lama Kegiatan"
+                        data-modal-type="zoom-photo"
+                        data-src="{{ $pUrl }}"
+                        data-download-url="{{ $dlUrl }}"
+                        data-download-name="{{ $dlName }}"
+                        data-caption="Foto Snapshot v{{ $revision->version_number }} — Kegiatan #{{ $urutanNum }} Foto #{{ $pIdx + 1 }}"
+                      >
+                      <div class="gallery-photo-bar">
+                        <span class="gallery-photo-label">Foto #{{ $pIdx + 1 }}</span>
+                        <a
+                          href="{{ $dlUrl }}"
+                          @if ($isData) download="{{ $dlName }}" @endif
+                          class="photo-download-btn"
+                        >
+                          Unduh
+                        </a>
+                      </div>
+                    </div>
+                  @endforeach
+                </div>
+              @endif
+            </div>
+          @endforeach
+        </div>
+      @else
+        <span class="journal-label">Uraian Sebelum Diubah</span>
+        <p class="preserve-lines">{{ $snap['uraian'] ?? '-' }}</p>
       @endif
     </div>
 

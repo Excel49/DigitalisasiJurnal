@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Journal;
+use App\Models\JournalRevision;
 use App\Services\JournalService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -16,41 +17,113 @@ class SiswaJournalController extends Controller
 
     public function dashboard(Request $request): View|RedirectResponse
     {
-        $user = $request->user();
-        $statusFilter = (string) $request->query('status', 'ALL');
-        $activeTab = $request->query('tab') === 'riwayat' ? 'riwayat' : 'aktif';
-
-        $editingJournal = null;
         if ($request->filled('edit')) {
-            $candidate = Journal::query()->findOrFail((int) $request->query('edit'));
+            return redirect()->route('siswa.journals.create', ['edit' => $request->query('edit')]);
+        }
+
+        if ($request->query('tab') === 'riwayat') {
+            return redirect()->route('siswa.journals.history', ['tab' => 'terhapus']);
+        }
+
+        $user = $request->user();
+        $allActive = $this->journalService->getActiveJournals($user);
+        $revisions = $this->journalService->getRevisions($user);
+        $deletedJournals = $this->journalService->getDeletedJournals($user);
+
+        $stats = [
+            'total' => $allActive->count(),
+            'waiting' => $allActive->where('status', Journal::STATUS_MENUNGGU_GURU)->count(),
+            'approved' => $allActive->where('status', Journal::STATUS_DISETUJUI_FINAL)->count(),
+            'revision' => $allActive->where('status', Journal::STATUS_REVISI_GURU)->count(),
+            'revisions_log' => $revisions->count(),
+            'deleted' => $deletedJournals->count(),
+        ];
+
+        $revisionJournals = $allActive->where('status', Journal::STATUS_REVISI_GURU)->values();
+        $recentJournals = $allActive->take(5);
+
+        return view('siswa.dashboard', [
+            'user' => $user,
+            'stats' => $stats,
+            'revisionJournals' => $revisionJournals,
+            'recentJournals' => $recentJournals,
+        ]);
+    }
+
+    public function create(Request $request): View|RedirectResponse
+    {
+        $user = $request->user();
+        $editingJournal = null;
+
+        if ($request->filled('edit')) {
+            $candidate = Journal::query()->with('activities')->findOrFail((int) $request->query('edit'));
             if ($candidate->user_id !== $user->id) {
                 abort(403, 'Akses ditolak: Anda tidak berhak mengakses jurnal milik siswa lain.');
             }
             if (!$candidate->isEditableBySiswa()) {
-                return redirect()->route('siswa.dashboard')
+                return redirect()->route('siswa.journals.history')
                     ->with('error_message', 'Jurnal tersebut terkunci dan tidak dapat diedit.');
             }
             $editingJournal = $candidate;
-            $activeTab = 'aktif';
         }
 
+        return view('siswa.input', [
+            'user' => $user,
+            'categories' => Journal::ALLOWED_CATEGORIES,
+            'editingJournal' => $editingJournal,
+        ]);
+    }
+
+    public function history(Request $request): View
+    {
+        $user = $request->user();
+        $statusFilter = (string) $request->query('status', 'ALL');
+        $tabRaw = (string) $request->query('tab', 'aktif');
+        $activeTab = in_array($tabRaw, ['aktif', 'revisi', 'terhapus'], true) ? $tabRaw : 'aktif';
+
+        $allActive = $this->journalService->getActiveJournals($user);
         $activeJournals = $this->journalService->getActiveJournals($user, [
             'status' => $statusFilter,
         ]);
-        $allMyActiveForPrint = $this->journalService->getActiveJournals($user);
         $revisions = $this->journalService->getRevisions($user);
         $deletedJournals = $this->journalService->getDeletedJournals($user);
 
-        return view('siswa.dashboard', [
+        $counts = [
+            'aktif' => $allActive->count(),
+            'revisi' => $revisions->count(),
+            'terhapus' => $deletedJournals->count(),
+        ];
+
+        return view('siswa.history', [
             'user' => $user,
-            'categories' => Journal::ALLOWED_CATEGORIES,
             'statusFilter' => $statusFilter,
             'activeTab' => $activeTab,
-            'editingJournal' => $editingJournal,
+            'counts' => $counts,
             'activeJournals' => $activeJournals,
-            'allMyActiveForPrint' => $allMyActiveForPrint,
             'revisions' => $revisions,
             'deletedJournals' => $deletedJournals,
+        ]);
+    }
+
+    public function show(Request $request, Journal $journal): View
+    {
+        $user = $request->user();
+        if ($journal->user_id !== $user->id) {
+            abort(403, 'Akses ditolak: Anda tidak berhak mengakses jurnal milik siswa lain.');
+        }
+
+        $journal->load('activities');
+        $journalRevisions = JournalRevision::query()
+            ->where('journal_id', $journal->id)
+            ->where('user_id', $user->id)
+            ->orderByDesc('changed_at')
+            ->orderByDesc('id')
+            ->get();
+
+        return view('siswa.show', [
+            'user' => $user,
+            'journal' => $journal,
+            'journalRevisions' => $journalRevisions,
         ]);
     }
 
@@ -59,7 +132,7 @@ class SiswaJournalController extends Controller
         $this->journalService->createJournal($request->user(), $request->all());
 
         return redirect()->route('siswa.dashboard')
-            ->with('status_message', 'Jurnal berhasil ditandatangani Pemdis dan dikirim ke Guru Pembimbing.')
+            ->with('status_message', 'Jurnal beserta seluruh kegiatan dan fotonya berhasil ditandatangani Pemdis dan dikirim ke Guru Pembimbing.')
             ->with('clear_draft', true);
     }
 

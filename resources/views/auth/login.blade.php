@@ -6,7 +6,9 @@
 <section class="login-section" aria-labelledby="login-heading">
   <div class="login-card">
     <div class="login-header">
-      <div class="login-emblem" aria-hidden="true">SMK PI</div>
+      <div class="login-logo-box">
+        <img src="{{ asset('images/logo-smkpi.png') }}" alt="Logo SMK Prakarya Internasional Bandung">
+      </div>
       <h1 id="login-heading">Portal Jurnal PKL</h1>
       <p class="login-school">SMK Prakarya Internasional Bandung</p>
     </div>

@@ -1,6 +1,7 @@
 @extends('layouts.app')
 
 @section('title', 'Dashboard Guru Pembimbing — Portal Jurnal PKL SMK PI')
+@section('breadcrumb', 'Validasi Guru Pembimbing')
 
 @section('content')
 <div class="page-header">

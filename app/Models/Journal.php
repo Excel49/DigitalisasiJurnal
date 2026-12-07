@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -63,9 +64,63 @@ class Journal extends Model
         return $this->belongsTo(User::class);
     }
 
+    public function activities(): HasMany
+    {
+        return $this->hasMany(JournalActivity::class)->orderBy('urutan');
+    }
+
     public function revisions(): HasMany
     {
         return $this->hasMany(JournalRevision::class);
+    }
+
+    /**
+     * Mengambil daftar kegiatan yang sesuai dengan versi aktif jurnal saat ini.
+     *
+     * @return Collection<int, JournalActivity>
+     */
+    public function getCurrentActivitiesAttribute(): Collection
+    {
+        if ($this->relationLoaded('activities')) {
+            return $this->activities
+                ->where('journal_version', $this->version)
+                ->sortBy('urutan')
+                ->values();
+        }
+
+        return $this->activities()
+            ->where('journal_version', $this->version)
+            ->orderBy('urutan')
+            ->get();
+    }
+
+    public function getTotalPhotosCountAttribute(): int
+    {
+        return $this->current_activities->sum(fn (JournalActivity $act) => count($act->all_photo_paths));
+    }
+
+    public function getFormattedHariTanggalAttribute(): string
+    {
+        $days = [
+            0 => 'Minggu',
+            1 => 'Senin',
+            2 => 'Selasa',
+            3 => 'Rabu',
+            4 => 'Kamis',
+            5 => 'Jumat',
+            6 => 'Sabtu',
+        ];
+        $months = [
+            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
+            5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
+            9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
+        ];
+
+        $d = $this->tanggal;
+        $dayName = $days[(int) $d->dayOfWeek] ?? '';
+        $monthName = $months[(int) $d->month] ?? '';
+
+        return "{$dayName}, {$d->format('d')} {$monthName} {$d->format('Y')}";
     }
 
     public function scopeActive(Builder $query): Builder

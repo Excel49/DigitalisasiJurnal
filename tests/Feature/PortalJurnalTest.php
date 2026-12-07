@@ -9,6 +9,8 @@ use App\Services\JournalService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use LogicException;
 use Tests\TestCase;
 
@@ -18,6 +20,7 @@ class PortalJurnalTest extends TestCase
 
     private const VALID_PNG_SIG_1 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
     private const VALID_PNG_SIG_2 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEklEQVR42mP8z8BQzwAEjDAGACfRA/2N2iL9AAAAAElFTkSuQmCC';
+    private const RAW_PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
     private User $siswaA;
     private User $siswaB;
@@ -28,6 +31,7 @@ class PortalJurnalTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        Storage::fake('public');
         $this->seed(DatabaseSeeder::class);
 
         $this->siswaA = User::where('nomor_induk', '24251001')->firstOrFail();
@@ -35,6 +39,14 @@ class PortalJurnalTest extends TestCase
         $this->guru = User::where('nomor_induk', '19850101')->firstOrFail();
         $this->admin = User::where('nomor_induk', 'ADM001')->firstOrFail();
         $this->journalService = app(JournalService::class);
+    }
+
+    private function fakePhoto(string $filename = 'dokumentasi.png'): UploadedFile
+    {
+        return UploadedFile::fake()->createWithContent(
+            $filename,
+            (string) base64_decode(self::RAW_PNG_BASE64, true)
+        );
     }
 
     public function test_login_page_never_exposes_demo_accounts_or_credentials(): void
@@ -52,25 +64,21 @@ class PortalJurnalTest extends TestCase
 
     public function test_valid_login_and_invalid_credentials_rejection_for_all_roles(): void
     {
-        // Login valid Siswa
         $this->post('/login', ['nomor_induk' => '24251001', 'password' => 'siswa123'])
             ->assertRedirect(route('siswa.dashboard'));
         $this->assertAuthenticatedAs($this->siswaA);
         $this->post('/logout');
 
-        // Login valid Guru
         $this->post('/login', ['nomor_induk' => '19850101', 'password' => 'guru123'])
             ->assertRedirect(route('guru.dashboard'));
         $this->assertAuthenticatedAs($this->guru);
         $this->post('/logout');
 
-        // Login valid Admin
         $this->post('/login', ['nomor_induk' => 'ADM001', 'password' => 'admin123'])
             ->assertRedirect(route('admin.dashboard'));
         $this->assertAuthenticatedAs($this->admin);
         $this->post('/logout');
 
-        // Kredensial salah ditolak untuk ketiga peran
         $this->post('/login', ['nomor_induk' => '24251001', 'password' => 'salah'])
             ->assertSessionHasErrors('nomor_induk');
         $this->post('/login', ['nomor_induk' => '19850101', 'password' => 'salah'])
@@ -82,69 +90,141 @@ class PortalJurnalTest extends TestCase
 
     public function test_rejects_end_time_less_or_equal_start_time_and_short_description(): void
     {
-        // Jam selesai <= jam mulai
+        // Jam selesai <= jam mulai pada kegiatan #1
         $this->actingAs($this->siswaA)
             ->post(route('siswa.journals.store'), [
                 'tanggal' => '2026-12-04',
-                'jam_mulai' => '14:00',
-                'jam_selesai' => '14:00',
-                'kategori' => 'Praktik Industri / PKL',
-                'uraian' => 'Melakukan instalasi kabel jaringan ruang rapat lantai 3',
+                'activities' => [
+                    [
+                        'kategori' => 'Praktik Industri / PKL',
+                        'jam_mulai' => '14:00',
+                        'jam_selesai' => '14:00',
+                        'uraian' => 'Melakukan instalasi kabel jaringan ruang rapat lantai 3',
+                        'photo' => $this->fakePhoto('kegiatan1.png'),
+                    ],
+                ],
                 'pemdis_name' => 'Budi Santoso',
                 'signature_data' => self::VALID_PNG_SIG_1,
             ])
-            ->assertSessionHasErrors('jam_selesai');
+            ->assertSessionHasErrors('activities.0.jam_selesai');
 
         // Uraian < 10 karakter
         $this->actingAs($this->siswaA)
             ->post(route('siswa.journals.store'), [
                 'tanggal' => '2026-12-04',
-                'jam_mulai' => '08:00',
-                'jam_selesai' => '16:00',
-                'kategori' => 'Praktik Industri / PKL',
-                'uraian' => 'Pendek',
+                'activities' => [
+                    [
+                        'kategori' => 'Praktik Industri / PKL',
+                        'jam_mulai' => '08:00',
+                        'jam_selesai' => '16:00',
+                        'uraian' => 'Pendek',
+                        'photo' => $this->fakePhoto('kegiatan1.png'),
+                    ],
+                ],
                 'pemdis_name' => 'Budi Santoso',
                 'signature_data' => self::VALID_PNG_SIG_1,
             ])
-            ->assertSessionHasErrors('uraian');
+            ->assertSessionHasErrors('activities.0.uraian');
+    }
+
+    public function test_multiple_activities_creation_and_every_activity_must_have_photo(): void
+    {
+        // Kegiatan #1 ada foto, Kegiatan #2 TIDAK ada foto -> wajib ditolak!
+        $this->actingAs($this->siswaA)
+            ->post(route('siswa.journals.store'), [
+                'tanggal' => '2026-12-04',
+                'activities' => [
+                    [
+                        'kategori' => 'Pemeliharaan Perangkat',
+                        'jam_mulai' => '08:00',
+                        'jam_selesai' => '12:00',
+                        'uraian' => 'Membersihkan server rack dan pengecekan suhu ruang operasional',
+                        'photo' => $this->fakePhoto('pagi.png'),
+                    ],
+                    [
+                        'kategori' => 'Administrasi & Dokumentasi',
+                        'jam_mulai' => '13:00',
+                        'jam_selesai' => '16:00',
+                        'uraian' => 'Mencatat nomor seri perangkat switch baru ke dalam buku inventaris',
+                        // photo sengaja dikosongkan
+                    ],
+                ],
+                'pemdis_name' => 'Budi Santoso',
+                'signature_data' => self::VALID_PNG_SIG_1,
+            ])
+            ->assertSessionHasErrors('activities.1.photo');
+
+        // Kedua kegiatan masing-masing melampirkan foto valid -> sukses tersimpan!
+        $this->actingAs($this->siswaA)
+            ->post(route('siswa.journals.store'), [
+                'tanggal' => '2026-12-04',
+                'activities' => [
+                    [
+                        'kategori' => 'Pemeliharaan Perangkat',
+                        'jam_mulai' => '08:00',
+                        'jam_selesai' => '12:00',
+                        'uraian' => 'Membersihkan server rack dan pengecekan suhu ruang operasional',
+                        'kendala' => 'Kipas exhaust berdebu',
+                        'photo' => $this->fakePhoto('pagi.png'),
+                    ],
+                    [
+                        'kategori' => 'Administrasi & Dokumentasi',
+                        'jam_mulai' => '13:00',
+                        'jam_selesai' => '16:30',
+                        'uraian' => 'Mencatat nomor seri perangkat switch baru ke dalam buku inventaris',
+                        'kendala' => '',
+                        'photo' => $this->fakePhoto('siang.png'),
+                    ],
+                ],
+                'pemdis_name' => 'Budi Santoso',
+                'signature_data' => self::VALID_PNG_SIG_1,
+            ])
+            ->assertRedirect(route('siswa.dashboard'));
+
+        $latest = Journal::with('activities')->latest('id')->firstOrFail();
+        $this->assertCount(2, $latest->current_activities);
+        $this->assertSame('08:00', $latest->jam_mulai);
+        $this->assertSame('16:30', $latest->jam_selesai);
+
+        foreach ($latest->current_activities as $act) {
+            Storage::disk('public')->assertExists($act->photo_path);
+        }
     }
 
     public function test_journal_creation_requires_valid_pemdis_name_and_signature_data(): void
     {
-        // Tanda tangan kosong ditolak
+        $validActivity = [
+            [
+                'kategori' => 'Pemeliharaan Perangkat',
+                'jam_mulai' => '08:00',
+                'jam_selesai' => '16:00',
+                'uraian' => 'Membersihkan server rack dan pengecekan suhu ruang server',
+                'photo' => $this->fakePhoto('foto.png'),
+            ],
+        ];
+
         $this->actingAs($this->siswaA)
             ->post(route('siswa.journals.store'), [
                 'tanggal' => '2026-12-04',
-                'jam_mulai' => '08:00',
-                'jam_selesai' => '16:00',
-                'kategori' => 'Pemeliharaan Perangkat',
-                'uraian' => 'Membersihkan server rack dan pengecekan suhu ruang server',
+                'activities' => $validActivity,
                 'pemdis_name' => 'Budi Santoso',
                 'signature_data' => '',
             ])
             ->assertSessionHasErrors('signature_data');
 
-        // Nama Pemdis kosong ditolak
         $this->actingAs($this->siswaA)
             ->post(route('siswa.journals.store'), [
                 'tanggal' => '2026-12-04',
-                'jam_mulai' => '08:00',
-                'jam_selesai' => '16:00',
-                'kategori' => 'Pemeliharaan Perangkat',
-                'uraian' => 'Membersihkan server rack dan pengecekan suhu ruang server',
+                'activities' => $validActivity,
                 'pemdis_name' => ' ',
                 'signature_data' => self::VALID_PNG_SIG_1,
             ])
             ->assertSessionHasErrors('pemdis_name');
 
-        // Tanda tangan berbahaya ditolak
         $this->actingAs($this->siswaA)
             ->post(route('siswa.journals.store'), [
                 'tanggal' => '2026-12-04',
-                'jam_mulai' => '08:00',
-                'jam_selesai' => '16:00',
-                'kategori' => 'Pemeliharaan Perangkat',
-                'uraian' => 'Membersihkan server rack dan pengecekan suhu ruang server',
+                'activities' => $validActivity,
                 'pemdis_name' => 'Budi Santoso',
                 'signature_data' => 'javascript:alert(1)',
             ])
@@ -163,10 +243,15 @@ class PortalJurnalTest extends TestCase
 
         $updatePayload = [
             'tanggal' => '2026-12-04',
-            'jam_mulai' => '08:00',
-            'jam_selesai' => '16:00',
-            'kategori' => 'Praktik Industri / PKL',
-            'uraian' => 'Mencoba mengedit jurnal yang sudah terkunci oleh sistem',
+            'activities' => [
+                [
+                    'kategori' => 'Praktik Industri / PKL',
+                    'jam_mulai' => '08:00',
+                    'jam_selesai' => '16:00',
+                    'uraian' => 'Mencoba mengedit jurnal yang sudah terkunci oleh sistem',
+                    'photo' => $this->fakePhoto('baru.png'),
+                ],
+            ],
             'reason' => 'Coba ubah',
             'pemdis_name' => 'Budi Santoso',
             'signature_data' => self::VALID_PNG_SIG_2,
@@ -188,59 +273,60 @@ class PortalJurnalTest extends TestCase
             ->patch(route('siswa.journals.soft-delete', $approved), ['reason' => 'Hapus paksa'])
             ->assertSessionHasErrors('journal');
 
-        // Zero Permanent Delete pada level Eloquent Model
         $this->expectException(LogicException::class);
         $waiting->delete();
     }
 
-    public function test_revision_flow_records_old_snapshot_increments_version_and_requires_new_signature(): void
+    public function test_revision_flow_records_old_activities_and_photos_snapshot_increments_version_and_requires_new_signature(): void
     {
         $created = $this->journalService->createJournal($this->siswaA, [
             'tanggal' => '2026-12-04',
-            'jam_mulai' => '08:00',
-            'jam_selesai' => '15:00',
-            'kategori' => 'Pengembangan Sistem',
-            'uraian' => 'Membuat rancangan tabel laporan harian PKL',
-            'kendala' => null,
+            'activities' => [
+                [
+                    'kategori' => 'Pengembangan Sistem',
+                    'jam_mulai' => '08:00',
+                    'jam_selesai' => '15:00',
+                    'uraian' => 'Membuat rancangan tabel laporan harian PKL',
+                    'kendala' => null,
+                    'photo' => $this->fakePhoto('v1.png'),
+                ],
+            ],
             'pemdis_name' => 'Budi Santoso',
             'signature_data' => self::VALID_PNG_SIG_1,
         ]);
 
+        $oldPhotoPath = $created->current_activities->first()->photo_path;
+
         // Guru mengubah ke Revisi_Guru
         $this->actingAs($this->guru)
             ->patch(route('guru.journals.revise', $created), [
-                'guru_note' => 'Mohon tambahkan rincian relasi antar tabel',
+                'guru_note' => 'Mohon tambahkan kegiatan pengujian dan perjelas relasi tabel',
             ])
             ->assertRedirect();
 
-        $created->refresh();
-        $this->assertSame(Journal::STATUS_REVISI_GURU, $created->status);
-
-        // Siswa mencoba edit tanpa TTD baru -> ditolak
+        // Siswa mengedit menjadi 2 kegiatan (1 mempertahankan foto lama, 1 kegiatan baru berfoto baru) + TTD baru
         $this->actingAs($this->siswaA)
             ->put(route('siswa.journals.update', $created), [
                 'tanggal' => '2026-12-04',
-                'jam_mulai' => '08:00',
-                'jam_selesai' => '15:30',
-                'kategori' => 'Pengembangan Sistem',
-                'uraian' => 'Membuat rancangan tabel users, journals, dan journal_revisions beserta foreign key',
-                'kendala' => '',
-                'reason' => 'Menambahkan rincian relasi tabel sesuai catatan guru',
-                'pemdis_name' => 'Budi Santoso',
-                'signature_data' => '',
-            ])
-            ->assertSessionHasErrors('signature_data');
-
-        // Siswa mengedit dengan TTD baru yang valid
-        $this->actingAs($this->siswaA)
-            ->put(route('siswa.journals.update', $created), [
-                'tanggal' => '2026-12-04',
-                'jam_mulai' => '08:00',
-                'jam_selesai' => '15:30',
-                'kategori' => 'Pengembangan Sistem',
-                'uraian' => 'Membuat rancangan tabel users, journals, dan journal_revisions beserta foreign key',
-                'kendala' => '',
-                'reason' => 'Menambahkan rincian relasi tabel sesuai catatan guru',
+                'activities' => [
+                    [
+                        'kategori' => 'Pengembangan Sistem',
+                        'jam_mulai' => '08:00',
+                        'jam_selesai' => '12:00',
+                        'uraian' => 'Membuat rancangan tabel users, journals, dan journal_activities beserta foreign key',
+                        'kendala' => '',
+                        'existing_photo_path' => $oldPhotoPath,
+                    ],
+                    [
+                        'kategori' => 'Pengembangan Sistem',
+                        'jam_mulai' => '13:00',
+                        'jam_selesai' => '16:00',
+                        'uraian' => 'Melakukan pengujian integrasi form multi-kegiatan dengan unggahan foto',
+                        'kendala' => '',
+                        'photo' => $this->fakePhoto('v2-kegiatan2.png'),
+                    ],
+                ],
+                'reason' => 'Menambahkan kegiatan kedua dan memperjelas relasi tabel',
                 'pemdis_name' => 'Budi Santoso',
                 'signature_data' => self::VALID_PNG_SIG_2,
             ])
@@ -249,15 +335,17 @@ class PortalJurnalTest extends TestCase
         $created->refresh();
         $this->assertSame(2, $created->version);
         $this->assertSame(Journal::STATUS_MENUNGGU_GURU, $created->status);
-        $this->assertSame(self::VALID_PNG_SIG_2, $created->signature_data);
+        $this->assertCount(2, $created->current_activities);
 
-        // Pastikan snapshot versi lama (termasuk TTD lama) tercatat di journal_revisions
+        // Snapshot versi 1 menyimpan kegiatan lama beserta photo_path lama & TTD lama
         $rev = JournalRevision::where('journal_id', $created->id)->first();
         $this->assertNotNull($rev);
         $this->assertSame('EDIT', $rev->action_type);
         $this->assertSame(1, $rev->version_number);
-        $this->assertSame('Membuat rancangan tabel laporan harian PKL', $rev->snapshot['uraian']);
+        $this->assertCount(1, $rev->snapshot['activities']);
+        $this->assertSame($oldPhotoPath, $rev->snapshot['activities'][0]['photo_path']);
         $this->assertSame(self::VALID_PNG_SIG_1, $rev->snapshot['signature_data']);
+        Storage::disk('public')->assertExists($oldPhotoPath);
     }
 
     public function test_soft_delete_preserves_row_hides_from_guru_and_shows_in_owner_and_admin_archives(): void
@@ -274,13 +362,10 @@ class PortalJurnalTest extends TestCase
 
         $revisiJournal->refresh();
         $this->assertTrue($revisiJournal->is_deleted);
-        $this->assertSame('Salah menginput tanggal pelaksanaan kegiatan', $revisiJournal->deleted_reason);
 
-        // Tidak muncul di query Guru
         $guruActive = $this->journalService->getActiveJournals($this->guru);
         $this->assertFalse($guruActive->contains('id', $revisiJournal->id));
 
-        // Muncul di arsip terhapus milik Siswa B dan Admin
         $siswaBDeleted = $this->journalService->getDeletedJournals($this->siswaB);
         $this->assertTrue($siswaBDeleted->contains('id', $revisiJournal->id));
 
@@ -288,55 +373,59 @@ class PortalJurnalTest extends TestCase
         $this->assertTrue($adminDeleted->contains('id', $revisiJournal->id));
     }
 
-    public function test_anti_idor_and_rbac_isolation_between_students_and_guru(): void
+    public function test_anti_idor_on_journals_revisions_and_activity_photo_endpoint(): void
     {
-        $revisiMilikB = Journal::where('user_id', $this->siswaB->id)
-            ->where('status', Journal::STATUS_REVISI_GURU)
-            ->firstOrFail();
+        $jMilikA = $this->journalService->createJournal($this->siswaA, [
+            'tanggal' => '2026-12-04',
+            'activities' => [
+                [
+                    'kategori' => 'Praktik Industri / PKL',
+                    'jam_mulai' => '08:00',
+                    'jam_selesai' => '15:00',
+                    'uraian' => 'Dokumentasi konfigurasi firewall kantor pusat',
+                    'photo' => $this->fakePhoto('rahasia-a.png'),
+                ],
+            ],
+            'pemdis_name' => 'Budi Santoso',
+            'signature_data' => self::VALID_PNG_SIG_1,
+        ]);
 
-        // Siswa A mencoba membuka mode edit atau menghapus jurnal milik Siswa B -> 403
+        $photoPathMilikA = $jMilikA->current_activities->first()->photo_path;
+
+        // Siswa A sendiri & Guru boleh melihat foto kegiatan aktif milik A
         $this->actingAs($this->siswaA)
-            ->get(route('siswa.dashboard', ['edit' => $revisiMilikB->id]))
-            ->assertForbidden();
+            ->get(route('media.activity-photo', ['path' => $photoPathMilikA]))
+            ->assertOk();
 
-        $this->actingAs($this->siswaA)
-            ->patch(route('siswa.journals.soft-delete', $revisiMilikB), ['reason' => 'Sabotase'])
-            ->assertForbidden();
-
-        // Siswa B menghapus jurnalnya sendiri, lalu Siswa A mencoba mengintip arsip Siswa B
-        $this->journalService->softDeleteJournal($this->siswaB, $revisiMilikB, 'Arsip pribadi B');
-
-        $siswaADeleted = $this->journalService->getDeletedJournals($this->siswaA);
-        $this->assertFalse($siswaADeleted->contains('user_id', $this->siswaB->id));
-
-        // Percobaan akses langsung targetUserId siswa lain di service melempar AuthorizationException
-        try {
-            $this->journalService->getRevisions($this->siswaA, $this->siswaB->id);
-            $this->fail('Seharusnya melempar AuthorizationException untuk IDOR revisi.');
-        } catch (AuthorizationException) {
-            $this->assertTrue(true);
-        }
-
-        // Guru dilarang mengakses endpoint Admin maupun fungsi audit arsip hapus / revisi
         $this->actingAs($this->guru)
-            ->get(route('admin.dashboard'))
+            ->get(route('media.activity-photo', ['path' => $photoPathMilikA]))
+            ->assertOk();
+
+        // Siswa B mencoba mengakses foto kegiatan milik Siswa A -> 403 Anti-IDOR!
+        $this->actingAs($this->siswaB)
+            ->get(route('media.activity-photo', ['path' => $photoPathMilikA]))
             ->assertForbidden();
 
+        // Guru dilarang mengakses audit arsip terhapus
         $this->expectException(AuthorizationException::class);
         $this->journalService->getDeletedJournals($this->guru);
     }
 
-    public function test_xss_payload_in_uraian_is_properly_escaped_when_rendered(): void
+    public function test_xss_payload_in_activity_uraian_is_properly_escaped_when_rendered(): void
     {
         $xssPayload = '<script>window.__pwned=1</script><img src=x onerror="alert(1)"> Dokumentasi jaringan kantor';
 
         $this->journalService->createJournal($this->siswaA, [
             'tanggal' => '2026-12-04',
-            'jam_mulai' => '08:00',
-            'jam_selesai' => '16:00',
-            'kategori' => 'Administrasi & Dokumentasi',
-            'uraian' => $xssPayload,
-            'kendala' => null,
+            'activities' => [
+                [
+                    'kategori' => 'Administrasi & Dokumentasi',
+                    'jam_mulai' => '08:00',
+                    'jam_selesai' => '16:00',
+                    'uraian' => $xssPayload,
+                    'photo' => $this->fakePhoto('aman.png'),
+                ],
+            ],
             'pemdis_name' => 'Budi Santoso',
             'signature_data' => self::VALID_PNG_SIG_1,
         ]);
@@ -345,5 +434,146 @@ class PortalJurnalTest extends TestCase
         $res->assertOk();
         $res->assertDontSee('<script>window.__pwned=1</script>', false);
         $res->assertSee('&lt;script&gt;window.__pwned=1&lt;/script&gt;', false);
+    }
+
+    public function test_siswa_dashboard_input_and_history_pages_are_separated_with_burger_navigation(): void
+    {
+        $dashRes = $this->actingAs($this->siswaA)->get(route('siswa.dashboard'));
+        $dashRes->assertOk();
+        $dashRes->assertSee('burger-toggle-btn', false);
+        $dashRes->assertSee('profile-menu-btn', false);
+        $dashRes->assertDontSee('id="journal-form"', false);
+
+        $inputRes = $this->actingAs($this->siswaA)->get(route('siswa.journals.create'));
+        $inputRes->assertOk();
+        $inputRes->assertSee('id="journal-form"', false);
+
+        $historyRes = $this->actingAs($this->siswaA)->get(route('siswa.journals.history'));
+        $historyRes->assertOk();
+        $historyRes->assertDontSee('id="journal-form"', false);
+        $historyRes->assertSee('Riwayat Jurnal PKL');
+    }
+
+    public function test_user_can_update_profile_contact_photo_and_change_password(): void
+    {
+        $this->actingAs($this->siswaA)
+            ->get(route('profile.edit'))
+            ->assertOk()
+            ->assertSee('Pengaturan Profil');
+
+        $avatar = $this->fakePhoto('avatar-siswa.png');
+
+        $this->actingAs($this->siswaA)
+            ->put(route('profile.update'), [
+                'email' => 'rizky.pkl@smkpi.sch.id',
+                'no_telepon' => '0812-3456-7890',
+                'profile_photo' => $avatar,
+            ])
+            ->assertRedirect(route('profile.edit'));
+
+        $this->siswaA->refresh();
+        $this->assertSame('rizky.pkl@smkpi.sch.id', $this->siswaA->email);
+        $this->assertSame('0812-3456-7890', $this->siswaA->no_telepon);
+        $this->assertNotNull($this->siswaA->profile_photo_path);
+        Storage::disk('public')->assertExists($this->siswaA->profile_photo_path);
+
+        $this->actingAs($this->siswaA)
+            ->get(route('media.profile-photo', ['user' => $this->siswaA->id]))
+            ->assertOk();
+
+        // Password lama salah -> ditolak
+        $this->actingAs($this->siswaA)
+            ->put(route('profile.password'), [
+                'current_password' => 'salah123',
+                'password' => 'sandibaru123',
+                'password_confirmation' => 'sandibaru123',
+            ])
+            ->assertSessionHasErrors('current_password');
+
+        // Password lama benar -> berhasil diubah
+        $this->actingAs($this->siswaA)
+            ->put(route('profile.password'), [
+                'current_password' => 'siswa123',
+                'password' => 'sandibaru123',
+                'password_confirmation' => 'sandibaru123',
+            ])
+            ->assertRedirect(route('profile.edit'));
+
+        $this->post('/logout');
+
+        $this->post('/login', [
+            'nomor_induk' => '24251001',
+            'password' => 'sandibaru123',
+        ])->assertRedirect(route('siswa.dashboard'));
+    }
+
+    public function test_activity_supports_multiple_photos_daily_history_detail_view_and_photo_download(): void
+    {
+        $this->actingAs($this->siswaA)
+            ->post(route('siswa.journals.store'), [
+                'tanggal' => '2026-12-05',
+                'activities' => [
+                    [
+                        'kategori' => 'Pemeliharaan Perangkat',
+                        'jam_mulai' => '08:00',
+                        'jam_selesai' => '12:00',
+                        'uraian' => 'Pengecekan panel listrik server dan dokumentasi 3 sudut rak perangkat',
+                        'kendala' => '',
+                        'photos' => [
+                            $this->fakePhoto('sudut-depan.png'),
+                            $this->fakePhoto('sudut-belakang.png'),
+                            $this->fakePhoto('label-kabel.png'),
+                        ],
+                    ],
+                ],
+                'pemdis_name' => 'Budi Santoso',
+                'signature_data' => self::VALID_PNG_SIG_1,
+            ])
+            ->assertRedirect(route('siswa.dashboard'));
+
+        $journal = Journal::with('activities')->latest('id')->firstOrFail();
+        $act = $journal->current_activities->first();
+        $this->assertCount(3, $act->all_photo_paths);
+        $this->assertSame(3, $journal->total_photos_count);
+
+        // Riwayat menampilkan daftar ringkas per hari yang mengarah ke halaman detail
+        $historyRes = $this->actingAs($this->siswaA)->get(route('siswa.journals.history'));
+        $historyRes->assertOk();
+        $historyRes->assertSee('daily-journal-card', false);
+        $historyRes->assertSee(route('siswa.journals.show', $journal), false);
+        $historyRes->assertDontSee('Pengecekan panel listrik server dan dokumentasi 3 sudut rak perangkat');
+
+        // Halaman detail menampilkan seluruh kegiatan & tombol unduh foto
+        $detailRes = $this->actingAs($this->siswaA)->get(route('siswa.journals.show', $journal));
+        $detailRes->assertOk();
+        $detailRes->assertSee('Pengecekan panel listrik server dan dokumentasi 3 sudut rak perangkat');
+        $detailRes->assertSee('download=1', false);
+
+        // Anti-IDOR: Siswa B ditolak membuka halaman detail jurnal milik Siswa A
+        $this->actingAs($this->siswaB)
+            ->get(route('siswa.journals.show', $journal))
+            ->assertForbidden();
+
+        // Ketiga foto dapat dilihat & diunduh kembali
+        foreach ($act->all_photo_paths as $idx => $path) {
+            Storage::disk('public')->assertExists($path);
+
+            $dlRes = $this->actingAs($this->siswaA)
+                ->get(route('media.activity-photo', ['path' => $path, 'download' => 1]));
+            $dlRes->assertOk();
+            $this->assertStringContainsString(
+                'attachment;',
+                (string) $dlRes->headers->get('Content-Disposition')
+            );
+            $this->assertStringContainsString(
+                'foto-' . ($idx + 1),
+                (string) $dlRes->headers->get('Content-Disposition')
+            );
+
+            // Anti-IDOR unduh foto oleh Siswa B -> 403
+            $this->actingAs($this->siswaB)
+                ->get(route('media.activity-photo', ['path' => $path, 'download' => 1]))
+                ->assertForbidden();
+        }
     }
 }

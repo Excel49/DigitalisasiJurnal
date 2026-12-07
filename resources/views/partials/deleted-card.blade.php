@@ -1,3 +1,8 @@
+@php
+  $activities = $journal->current_activities;
+  $dateSlug = $journal->tanggal->format('Y-m-d');
+@endphp
+
 <article class="journal-item is-deleted">
   <div class="journal-top">
     <div>
@@ -9,7 +14,11 @@
       </div>
     </div>
     <div class="journal-badges">
+      <span class="badge badge-info">{{ $activities->count() }} Kegiatan &bull; {{ $journal->total_photos_count }} Foto</span>
       <span class="badge badge-revision">DIHAPUS (SOFT-DELETE)</span>
+      @if (!empty($showDetailLink))
+        <a href="{{ route('siswa.journals.show', $journal) }}" class="btn btn-outline btn-sm">Detail &rarr;</a>
+      @endif
     </div>
   </div>
 
@@ -18,12 +27,59 @@
       <div class="guru-note-box revision" style="margin-top:0; margin-bottom:0.65rem;">
         <strong>Alasan Penghapusan:</strong> {{ $journal->deleted_reason ?? '-' }}
       </div>
-      <span class="journal-label">Uraian Kegiatan</span>
-      <p class="preserve-lines">{{ $journal->uraian }}</p>
-      @if ($journal->kendala)
-        <span class="journal-label">Kendala</span>
-        <p class="preserve-lines">{{ $journal->kendala }}</p>
-      @endif
+
+      <div class="activity-display-list">
+        @foreach ($activities as $act)
+          @php
+            $photoItems = $act->photo_items;
+          @endphp
+          <div class="activity-display-block">
+            <div class="activity-display-text">
+              <div class="activity-display-head">
+                <span>Kegiatan #{{ $act->urutan }}</span>
+                <span>&bull; {{ $act->jam_mulai }} &ndash; {{ $act->jam_selesai }}</span>
+                <span>&bull; {{ $act->kategori }}</span>
+              </div>
+              <p class="preserve-lines">{{ $act->uraian }}</p>
+              @if ($act->kendala)
+                <p class="preserve-lines" style="color: var(--text-muted); font-size: 0.84rem;">
+                  <strong>Kendala:</strong> {{ $act->kendala }}
+                </p>
+              @endif
+            </div>
+
+            <div class="activity-photos-gallery is-compact">
+              @foreach ($photoItems as $pIdx => $p)
+                @php
+                  $dlFilename = "arsip-{$dateSlug}-{$p['filename']}";
+                @endphp
+                <div class="gallery-photo-card">
+                  <img
+                    class="gallery-photo-img"
+                    src="{{ $p['url'] }}"
+                    alt="Foto #{{ $pIdx + 1 }} Kegiatan #{{ $act->urutan }}"
+                    data-modal-type="zoom-photo"
+                    data-src="{{ $p['url'] }}"
+                    data-download-url="{{ $p['download_url'] }}"
+                    data-download-name="{{ $dlFilename }}"
+                    data-caption="Foto Arsip — Kegiatan #{{ $act->urutan }} Foto #{{ $pIdx + 1 }} ({{ $journal->tanggal->format('d/m/Y') }})"
+                  >
+                  <div class="gallery-photo-bar">
+                    <span class="gallery-photo-label">Foto #{{ $pIdx + 1 }}</span>
+                    <a
+                      href="{{ $p['download_url'] }}"
+                      @if ($p['is_data_uri']) download="{{ $dlFilename }}" @endif
+                      class="photo-download-btn"
+                    >
+                      Unduh
+                    </a>
+                  </div>
+                </div>
+              @endforeach
+            </div>
+          </div>
+        @endforeach
+      </div>
     </div>
 
     <div class="sig-box">

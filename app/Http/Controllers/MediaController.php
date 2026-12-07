@@ -1,0 +1,80 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\JournalActivity;
+use App\Models\User;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+class MediaController extends Controller
+{
+    public function profilePhoto(User $user): StreamedResponse
+    {
+        if (!$user->profile_photo_path || str_starts_with($user->profile_photo_path, 'data:image/')) {
+            abort(404, 'Foto profil tidak ditemukan.');
+        }
+
+        $cleanPath = ltrim(str_replace('..', '', $user->profile_photo_path), '/');
+
+        if (!Storage::disk('public')->exists($cleanPath)) {
+            abort(404, 'File foto profil tidak ditemukan.');
+        }
+
+        return Storage::disk('public')->response($cleanPath);
+    }
+
+    public function activityPhoto(Request $request, string $path): StreamedResponse
+    {
+        $cleanPath = ltrim(str_replace('..', '', $path), '/');
+        $user = $request->user();
+        $likeNeedle = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], basename($cleanPath)) . '%';
+
+        $candidates = JournalActivity::query()
+            ->with('journal')
+            ->where(function ($q) use ($cleanPath, $likeNeedle): void {
+                $q->where('photo_path', $cleanPath)
+                    ->orWhere('photo_paths', 'like', $likeNeedle);
+            })
+            ->latest('id')
+            ->get();
+
+        /** @var JournalActivity|null $activity */
+        $activity = $candidates->first(
+            fn (JournalActivity $act) => in_array($cleanPath, $act->all_photo_paths, true)
+        );
+
+        if (!$activity) {
+            abort(404, 'Data foto kegiatan tidak ditemukan.');
+        }
+
+        $journal = $activity->journal;
+
+        // Anti-IDOR: Siswa hanya boleh melihat/mengunduh foto kegiatan miliknya sendiri
+        if ($user->isSiswa() && $journal->user_id !== $user->id) {
+            abort(403, 'Akses ditolak: Anda tidak berhak mengakses foto kegiatan siswa lain.');
+        }
+
+        // Guru hanya boleh melihat/mengunduh foto pada jurnal aktif (bukan arsip terhapus atau versi revisi lama)
+        if ($user->isGuru() && ($journal->is_deleted || $activity->journal_version !== $journal->version)) {
+            abort(403, 'Akses ditolak untuk foto arsip atau versi revisi lama.');
+        }
+
+        if (!Storage::disk('public')->exists($cleanPath)) {
+            abort(404, 'File foto kegiatan tidak ditemukan.');
+        }
+
+        if ($request->boolean('download')) {
+            $pos = array_search($cleanPath, $activity->all_photo_paths, true);
+            $photoNum = ($pos !== false ? (int) $pos : 0) + 1;
+            $ext = pathinfo($cleanPath, PATHINFO_EXTENSION) ?: 'jpg';
+            $dateStr = $journal->tanggal ? $journal->tanggal->format('Y-m-d') : 'jurnal';
+            $downloadFilename = "jurnal-{$dateStr}-kegiatan-{$activity->urutan}-foto-{$photoNum}.{$ext}";
+
+            return Storage::disk('public')->download($cleanPath, $downloadFilename);
+        }
+
+        return Storage::disk('public')->response($cleanPath);
+    }
+}

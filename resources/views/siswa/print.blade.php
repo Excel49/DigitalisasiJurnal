@@ -1,6 +1,7 @@
 @extends('layouts.app')
 
 @section('title', 'Cetak Rekap Jurnal PKL — ' . $user->nama)
+@section('breadcrumb', 'Cetak Rekap Jurnal')
 
 @section('content')
 <div class="print-toolbar no-print">
@@ -10,9 +11,12 @@
 
 <section class="print-sheet">
   <div class="print-letterhead">
-    <div class="print-school-name">SMK PRAKARYA INTERNASIONAL BANDUNG</div>
-    <div class="print-doc-title">REKAPITULASI JURNAL KEGIATAN PRAKTIK KERJA LAPANGAN (PKL)</div>
-    <div class="print-school-addr">Jl. Inhoftank No. 46-146, Pelindung Hewan, Kec. Astanaanyar, Kota Bandung</div>
+    <img src="{{ asset('images/logo-smkpi.png') }}" alt="Logo SMK PI" class="print-school-logo">
+    <div class="print-letterhead-text">
+      <div class="print-school-name">SMK PRAKARYA INTERNASIONAL BANDUNG</div>
+      <div class="print-doc-title">REKAPITULASI JURNAL KEGIATAN PRAKTIK KERJA LAPANGAN (PKL)</div>
+      <div class="print-school-addr">Jl. Inhoftank No. 46-146, Pelindung Hewan, Kec. Astanaanyar, Kota Bandung</div>
+    </div>
   </div>
 
   <div class="print-meta">
@@ -26,11 +30,10 @@
     <thead>
       <tr>
         <th style="width: 4%;">No</th>
-        <th style="width: 12%;">Tanggal &amp; Waktu</th>
-        <th style="width: 14%;">Kategori</th>
-        <th style="width: 30%;">Uraian Kegiatan &amp; Kendala</th>
-        <th style="width: 22%;">Pengesahan Pemdis</th>
-        <th style="width: 18%;">Status Validasi Guru</th>
+        <th style="width: 11%;">Tanggal</th>
+        <th style="width: 48%;">Rincian Kegiatan &amp; Foto Dokumentasi</th>
+        <th style="width: 20%;">Pengesahan Pemdis</th>
+        <th style="width: 17%;">Validasi Guru</th>
       </tr>
     </thead>
     <tbody>
@@ -40,13 +43,27 @@
           <td>
             <div><strong>{{ $journal->tanggal->format('d/m/Y') }}</strong></div>
             <div>{{ $journal->jam_mulai }} &ndash; {{ $journal->jam_selesai }}</div>
+            <div style="font-size: 7.5pt;">({{ $journal->current_activities->count() }} kegiatan)</div>
           </td>
-          <td>{{ $journal->kategori }}</td>
           <td>
-            <div class="preserve-lines">{{ $journal->uraian }}</div>
-            @if ($journal->kendala)
-              <div style="margin-top: 4px;"><em>Kendala:</em> {{ $journal->kendala }}</div>
-            @endif
+            @foreach ($journal->current_activities as $act)
+              <div class="print-act-item">
+                <div>
+                  <div>
+                    <strong>#{{ $act->urutan }} [{{ $act->jam_mulai }}&ndash;{{ $act->jam_selesai }}] {{ $act->kategori }}</strong>
+                  </div>
+                  <div class="preserve-lines">{{ $act->uraian }}</div>
+                  @if ($act->kendala)
+                    <div style="margin-top: 2px;"><em>Kendala:</em> {{ $act->kendala }}</div>
+                  @endif
+                </div>
+                <div class="print-act-photos">
+                  @foreach ($act->photo_items as $pIdx => $p)
+                    <img class="print-act-photo" src="{{ $p['url'] }}" alt="Foto #{{ $pIdx + 1 }} Kegiatan #{{ $act->urutan }}">
+                  @endforeach
+                </div>
+              </div>
+            @endforeach
           </td>
           <td class="print-sig-cell">
             <img class="print-sig-img" src="{{ $journal->signature_data }}" alt="TTD Pemdis">
@@ -65,7 +82,7 @@
         </tr>
       @empty
         <tr>
-          <td colspan="6" style="text-align: center;">Belum ada data jurnal aktif.</td>
+          <td colspan="5" style="text-align: center;">Belum ada data jurnal aktif.</td>
         </tr>
       @endforelse
     </tbody>
