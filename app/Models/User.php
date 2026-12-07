@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -25,6 +26,7 @@ class User extends Authenticatable
         'no_telepon',
         'password',
         'role',
+        'guru_pembimbing_id',
         'kelas',
         'perusahaan',
         'profile_photo_path',
@@ -50,6 +52,17 @@ class User extends Authenticatable
     public function journalRevisions(): HasMany
     {
         return $this->hasMany(JournalRevision::class);
+    }
+
+    public function guruPembimbing(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'guru_pembimbing_id');
+    }
+
+    public function siswaBimbingan(): HasMany
+    {
+        return $this->hasMany(self::class, 'guru_pembimbing_id')
+            ->where('role', self::ROLE_SISWA);
     }
 
     public function isSiswa(): bool

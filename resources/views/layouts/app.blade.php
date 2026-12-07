@@ -101,11 +101,24 @@
                   <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
                   <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
                 </svg>
-                <span>Dashboard Validasi</span>
+                <span>Dashboard &amp; Siswa</span>
               </a>
 
               <a
-                href="{{ route('guru.dashboard', ['status' => 'Menunggu_Guru']) }}"
+                href="{{ route('guru.dashboard') }}#daftar-siswa-bimbingan"
+                class="sidebar-link {{ request()->routeIs('guru.students.*') ? 'active' : '' }}"
+              >
+                <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                  <circle cx="9" cy="7" r="4"></circle>
+                  <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                  <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                </svg>
+                <span>Siswa Bimbingan</span>
+              </a>
+
+              <a
+                href="{{ route('guru.dashboard', ['status' => 'Menunggu_Guru']) }}#daftar-jurnal-siswa"
                 class="sidebar-link {{ request()->routeIs('guru.dashboard') && request('status') === 'Menunggu_Guru' ? 'active' : '' }}"
               >
                 <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -116,7 +129,7 @@
               </a>
 
               <a
-                href="{{ route('guru.dashboard', ['status' => 'Revisi_Guru']) }}"
+                href="{{ route('guru.dashboard', ['status' => 'Revisi_Guru']) }}#daftar-jurnal-siswa"
                 class="sidebar-link {{ request()->routeIs('guru.dashboard') && request('status') === 'Revisi_Guru' ? 'active' : '' }}"
               >
                 <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -128,7 +141,7 @@
               </a>
 
               <a
-                href="{{ route('guru.dashboard', ['status' => 'Disetujui_Final']) }}"
+                href="{{ route('guru.dashboard', ['status' => 'Disetujui_Final']) }}#daftar-jurnal-siswa"
                 class="sidebar-link {{ request()->routeIs('guru.dashboard') && request('status') === 'Disetujui_Final' ? 'active' : '' }}"
               >
                 <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -136,6 +149,28 @@
                   <polyline points="22 4 12 14.01 9 11.01"></polyline>
                 </svg>
                 <span>Disetujui Final</span>
+              </a>
+            </nav>
+
+            <div class="sidebar-section-label">UNDUH REKAP KESELURUHAN</div>
+            <nav class="sidebar-nav">
+              <a href="{{ route('guru.export.pdf') }}" class="sidebar-link">
+                <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                  <polyline points="14 2 14 8 20 8"></polyline>
+                  <path d="M12 18v-6"></path>
+                  <polyline points="9 15 12 18 15 15"></polyline>
+                </svg>
+                <span>Rekap PDF Keseluruhan</span>
+              </a>
+              <a href="{{ route('guru.export.excel') }}" class="sidebar-link">
+                <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+                  <path d="M3 9h18"></path>
+                  <path d="M3 15h18"></path>
+                  <path d="M9 3v18"></path>
+                </svg>
+                <span>Rekap Excel Keseluruhan</span>
               </a>
             </nav>
           @elseif ($authUser->isAdmin())
@@ -265,7 +300,7 @@
                   <span>Edit Profil &amp; Kata Sandi</span>
                 </a>
 
-                <form method="POST" action="{{ route('logout') }}" class="profile-logout-form">
+                <form method="POST" action="{{ route('logout', [], false) }}" class="profile-logout-form">
                   @csrf
                   <button type="submit" class="profile-dropdown-item is-danger" role="menuitem">
                     <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">

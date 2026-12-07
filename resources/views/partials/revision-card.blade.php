@@ -17,7 +17,7 @@
         {{ $revision->nama_siswa }} ({{ $revision->nomor_induk }}) &mdash; Jurnal #{{ $revision->journal_id }}
       </div>
       <div class="journal-meta-sub">
-        Snapshot Versi v{{ $revision->version_number }} &bull; Direkam pada {{ $revision->changed_at->format('d/m/Y H:i') }}
+        Riwayat Perubahan #{{ $revision->version_number }} &bull; Direkam pada {{ $revision->changed_at->format('d/m/Y H:i') }}
       </div>
     </div>
     <div class="journal-badges">
@@ -80,7 +80,7 @@
                         data-src="{{ $pUrl }}"
                         data-download-url="{{ $dlUrl }}"
                         data-download-name="{{ $dlName }}"
-                        data-caption="Foto Snapshot v{{ $revision->version_number }} — Kegiatan #{{ $urutanNum }} Foto #{{ $pIdx + 1 }}"
+                        data-caption="Foto Riwayat #{{ $revision->version_number }} — Kegiatan #{{ $urutanNum }} Foto #{{ $pIdx + 1 }}"
                       >
                       <div class="gallery-photo-bar">
                         <span class="gallery-photo-label">Foto #{{ $pIdx + 1 }}</span>

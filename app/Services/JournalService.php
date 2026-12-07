@@ -411,6 +411,11 @@ class JournalService
             throw new AuthorizationException('Hanya Guru Pembimbing yang dapat menyetujui jurnal.');
         }
 
+        $journal->loadMissing('user');
+        if ($journal->user && !$this->isStudentGuidedByGuru($journal->user, $actor)) {
+            throw new AuthorizationException('Akses ditolak: Siswa ini berada di bawah bimbingan Guru Pembimbing lain.');
+        }
+
         if ($journal->is_deleted || $journal->status !== Journal::STATUS_MENUNGGU_GURU) {
             throw ValidationException::withMessages([
                 'journal' => ['Hanya jurnal aktif berstatus Menunggu Guru yang dapat disetujui final.'],
@@ -436,6 +441,11 @@ class JournalService
     {
         if (!$actor->isGuru()) {
             throw new AuthorizationException('Hanya Guru Pembimbing yang dapat meminta revisi jurnal.');
+        }
+
+        $journal->loadMissing('user');
+        if ($journal->user && !$this->isStudentGuidedByGuru($journal->user, $actor)) {
+            throw new AuthorizationException('Akses ditolak: Siswa ini berada di bawah bimbingan Guru Pembimbing lain.');
         }
 
         if ($journal->is_deleted || $journal->status !== Journal::STATUS_MENUNGGU_GURU) {
@@ -476,8 +486,20 @@ class JournalService
                 throw new AuthorizationException('Akses ditolak: Siswa tidak dapat melihat jurnal milik siswa lain.');
             }
             $query->where('user_id', $actor->id);
-        } elseif (!empty($filters['user_id']) && $filters['user_id'] !== 'ALL') {
-            $query->where('user_id', (int) $filters['user_id']);
+        } else {
+            if ($actor->isGuru()) {
+                $query->whereHas('user', function ($uq) use ($actor): void {
+                    $uq->where('role', User::ROLE_SISWA)
+                        ->where(function ($sub) use ($actor): void {
+                            $sub->where('guru_pembimbing_id', $actor->id)
+                                ->orWhereNull('guru_pembimbing_id');
+                        });
+                });
+            }
+
+            if (!empty($filters['user_id']) && $filters['user_id'] !== 'ALL') {
+                $query->where('user_id', (int) $filters['user_id']);
+            }
         }
 
         if (!empty($filters['status']) && $filters['status'] !== 'ALL') {
@@ -558,6 +580,82 @@ class JournalService
             ->orderByDesc('deleted_at')
             ->orderByDesc('id')
             ->get();
+    }
+
+    /**
+     * Memeriksa apakah seorang siswa berada dalam cakupan bimbingan guru terkait.
+     */
+    public function isStudentGuidedByGuru(User $student, User $guru): bool
+    {
+        return $student->isSiswa()
+            && ($student->guru_pembimbing_id === null || (int) $student->guru_pembimbing_id === (int) $guru->id);
+    }
+
+    /**
+     * Mengambil daftar siswa bimbingan beserta ringkasan jurnal aktif masing-masing siswa.
+     *
+     * @return Collection<int, User>
+     */
+    public function getGuidedStudents(User $actor, string $search = ''): Collection
+    {
+        if ($actor->isSiswa()) {
+            throw new AuthorizationException('Akses ditolak: Siswa tidak diizinkan mengakses daftar siswa bimbingan.');
+        }
+
+        $query = User::query()
+            ->where('role', User::ROLE_SISWA)
+            ->with([
+                'guruPembimbing',
+                'journals' => fn ($jq) => $jq->where('is_deleted', false)
+                    ->with('activities')
+                    ->orderByDesc('tanggal')
+                    ->orderByDesc('id'),
+            ]);
+
+        if ($actor->isGuru()) {
+            $query->where(function ($sub) use ($actor): void {
+                $sub->where('guru_pembimbing_id', $actor->id)
+                    ->orWhereNull('guru_pembimbing_id');
+            });
+        }
+
+        $cleanSearch = trim($search);
+        if ($cleanSearch !== '') {
+            $like = '%' . $cleanSearch . '%';
+            $query->where(function ($sub) use ($like): void {
+                $sub->where('nama', 'like', $like)
+                    ->orWhere('nomor_induk', 'like', $like)
+                    ->orWhere('kelas', 'like', $like)
+                    ->orWhere('perusahaan', 'like', $like)
+                    ->orWhere('email', 'like', $like)
+                    ->orWhere('no_telepon', 'like', $like);
+            });
+        }
+
+        return $query
+            ->orderBy('kelas')
+            ->orderBy('nama')
+            ->get();
+    }
+
+    /**
+     * Mengambil detail satu siswa bimbingan dengan proteksi RBAC & Anti-IDOR.
+     */
+    public function getGuidedStudentDetail(User $actor, User $student): User
+    {
+        if ($actor->isSiswa()) {
+            throw new AuthorizationException('Akses ditolak: Siswa tidak diizinkan mengakses profil siswa lain.');
+        }
+
+        if (!$student->isSiswa()) {
+            abort(404, 'Data siswa PKL tidak ditemukan.');
+        }
+
+        if ($actor->isGuru() && !$this->isStudentGuidedByGuru($student, $actor)) {
+            throw new AuthorizationException('Akses ditolak: Siswa ini berada di bawah bimbingan Guru Pembimbing lain.');
+        }
+
+        return $student->loadMissing('guruPembimbing');
     }
 
     /**

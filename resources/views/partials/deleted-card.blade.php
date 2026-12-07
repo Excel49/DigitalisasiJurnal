@@ -10,7 +10,7 @@
         {{ $journal->nama_siswa }} ({{ $journal->nomor_induk }}) &mdash; {{ $journal->tanggal->format('d/m/Y') }}
       </div>
       <div class="journal-meta-sub">
-        Dihapus pada {{ $journal->deleted_at ? $journal->deleted_at->format('d/m/Y H:i') : '-' }} &bull; Versi terakhir v{{ $journal->version }}
+        Dihapus pada {{ $journal->deleted_at ? $journal->deleted_at->format('d/m/Y H:i') : '-' }}
       </div>
     </div>
     <div class="journal-badges">

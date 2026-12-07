@@ -765,7 +765,16 @@ document.addEventListener('DOMContentLoaded', () => {
       modalSigWrap.classList.add('hidden');
       modalNoteGroup.classList.remove('hidden');
       modalSubmitBtn.classList.remove('hidden');
-      modalForm.action = trigger.dataset.url;
+      let rawActionUrl = trigger.dataset.url || '';
+      if (window.location.protocol === 'https:' && rawActionUrl.startsWith('http://')) {
+        try {
+          const parsedUrl = new URL(rawActionUrl);
+          if (parsedUrl.host === window.location.host) {
+            rawActionUrl = parsedUrl.pathname + parsedUrl.search;
+          }
+        } catch (_err) {}
+      }
+      modalForm.action = rawActionUrl;
       modalMethod.value = 'PATCH';
 
       if (type === 'soft-delete') {

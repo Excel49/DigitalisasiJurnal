@@ -52,7 +52,7 @@
   <section class="card" aria-labelledby="siswa-list-heading">
     <div class="card-header">
       <h2 id="siswa-list-heading">Daftar Jurnal Harian Saya</h2>
-      <form method="GET" action="{{ route('siswa.journals.history') }}" class="toolbar-form">
+      <form method="GET" action="{{ route('siswa.journals.history', [], false) }}" class="toolbar-form">
         <input type="hidden" name="tab" value="aktif">
         <select name="status" aria-label="Filter status jurnal" onchange="this.form.submit()">
           <option value="ALL" {{ $statusFilter === 'ALL' ? 'selected' : '' }}>Semua Status</option>

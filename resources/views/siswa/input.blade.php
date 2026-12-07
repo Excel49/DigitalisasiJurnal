@@ -7,8 +7,8 @@
 @php
   $isEdit = $editingJournal !== null;
   $formAction = $isEdit
-      ? route('siswa.journals.update', $editingJournal)
-      : route('siswa.journals.store');
+      ? route('siswa.journals.update', $editingJournal, false)
+      : route('siswa.journals.store', [], false);
 
   $valTanggal = old('tanggal', $isEdit ? $editingJournal->tanggal->format('Y-m-d') : now()->format('Y-m-d'));
   $valReason = old('reason', '');
@@ -74,7 +74,7 @@
     <div class="card-header">
       <h2>
         @if ($isEdit)
-          Formulir Revisi Jurnal (Versi v{{ $editingJournal->version }} &rarr; v{{ $editingJournal->version + 1 }})
+          Formulir Revisi Jurnal
         @else
           Rincian Kegiatan PKL Harian
         @endif

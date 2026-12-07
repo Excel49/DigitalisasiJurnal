@@ -42,13 +42,30 @@ class DatabaseSeeder extends Seeder
 
     public function run(): void
     {
+        $u03 = User::updateOrCreate(
+            ['nomor_induk' => '19850101'],
+            [
+                'kode_user' => 'U03',
+                'nama' => 'Hendra Wijaya, S.Kom.',
+                'email' => 'hendra.wijaya@smk-pi.sch.id',
+                'no_telepon' => '081220001985',
+                'password' => 'guru123',
+                'role' => User::ROLE_GURU,
+                'kelas' => 'Pembimbing PKL',
+                'perusahaan' => 'SMK Prakarya Internasional Bandung',
+            ]
+        );
+
         $u01 = User::updateOrCreate(
             ['nomor_induk' => '24251001'],
             [
                 'kode_user' => 'U01',
                 'nama' => 'Rizky Pratama Putra',
+                'email' => 'rizky.pratama@siswa.smk-pi.sch.id',
+                'no_telepon' => '081321001001',
                 'password' => 'siswa123',
                 'role' => User::ROLE_SISWA,
+                'guru_pembimbing_id' => $u03->id,
                 'kelas' => 'XI TKJ 1',
                 'perusahaan' => 'PT Sarana Pactindo Bandung',
             ]
@@ -59,22 +76,13 @@ class DatabaseSeeder extends Seeder
             [
                 'kode_user' => 'U02',
                 'nama' => 'Siti Nabila Putri',
+                'email' => 'siti.nabila@siswa.smk-pi.sch.id',
+                'no_telepon' => '081321001002',
                 'password' => 'siswa456',
                 'role' => User::ROLE_SISWA,
+                'guru_pembimbing_id' => $u03->id,
                 'kelas' => 'XI RPL 1',
                 'perusahaan' => 'PT Telkom Akses Bandung',
-            ]
-        );
-
-        $u03 = User::updateOrCreate(
-            ['nomor_induk' => '19850101'],
-            [
-                'kode_user' => 'U03',
-                'nama' => 'Hendra Wijaya, S.Kom.',
-                'password' => 'guru123',
-                'role' => User::ROLE_GURU,
-                'kelas' => 'Pembimbing PKL',
-                'perusahaan' => 'SMK Prakarya Internasional Bandung',
             ]
         );
 
@@ -83,6 +91,8 @@ class DatabaseSeeder extends Seeder
             [
                 'kode_user' => 'U04',
                 'nama' => 'Admin Jurnal SMK PI',
+                'email' => 'hubin@smk-pi.sch.id',
+                'no_telepon' => '0225208637',
                 'password' => 'admin123',
                 'role' => User::ROLE_ADMIN,
                 'kelas' => 'Administrator Sistem',

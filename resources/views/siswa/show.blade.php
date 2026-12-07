@@ -29,7 +29,6 @@
     @if ($journal->is_deleted)
       <span class="badge badge-revision">ARSIP TERHAPUS</span>
     @else
-      <span class="badge badge-muted">Versi v{{ $journal->version }}</span>
       <span class="badge {{ $badgeClass }}">{{ $journal->status_label }}</span>
     @endif
 
@@ -41,7 +40,7 @@
         type="button"
         class="btn btn-danger btn-sm"
         data-modal-type="soft-delete"
-        data-url="{{ route('siswa.journals.soft-delete', $journal) }}"
+        data-url="{{ route('siswa.journals.soft-delete', $journal, false) }}"
       >
         Hapus Jurnal
       </button>
@@ -183,7 +182,7 @@
         </div>
         <div>
           <dt>Status Validasi</dt>
-          <dd>{{ $journal->status_label }} (Versi v{{ $journal->version }})</dd>
+          <dd>{{ $journal->status_label }}</dd>
         </div>
       </dl>
 

@@ -36,7 +36,6 @@
 
     <div class="journal-badges">
       <span class="badge badge-info">{{ $activities->count() }} Kegiatan &bull; {{ $journal->total_photos_count }} Foto</span>
-      <span class="badge badge-muted">v{{ $journal->version }}</span>
       <span class="badge {{ $badgeClass }}">{{ $journal->status_label }}</span>
     </div>
   </div>
@@ -137,7 +136,7 @@
             type="button"
             class="btn btn-danger btn-sm"
             data-modal-type="soft-delete"
-            data-url="{{ route('siswa.journals.soft-delete', $journal) }}"
+            data-url="{{ route('siswa.journals.soft-delete', $journal, false) }}"
           >
             Hapus
           </button>
@@ -154,11 +153,17 @@
     <div class="journal-footer">
       <span class="lock-info">Menunggu keputusan validasi Guru Pembimbing.</span>
       <div class="item-actions">
+        @php
+          $guruActionQuery = array_filter(array_merge(
+              request()->only(['status', 'search']),
+              !empty($returnStudentId) ? ['return_student' => $returnStudentId] : []
+          ), fn ($v) => $v !== null && $v !== '');
+        @endphp
         <button
           type="button"
           class="btn btn-warning btn-sm"
           data-modal-type="guru-revise"
-          data-url="{{ route('guru.journals.revise', array_merge(['journal' => $journal->id], request()->only(['status', 'search']))) }}"
+          data-url="{{ route('guru.journals.revise', array_merge(['journal' => $journal->id], $guruActionQuery), false) }}"
         >
           Minta Revisi
         </button>
@@ -166,7 +171,7 @@
           type="button"
           class="btn btn-success btn-sm"
           data-modal-type="guru-approve"
-          data-url="{{ route('guru.journals.approve', array_merge(['journal' => $journal->id], request()->only(['status', 'search']))) }}"
+          data-url="{{ route('guru.journals.approve', array_merge(['journal' => $journal->id], $guruActionQuery), false) }}"
         >
           Setujui Final
         </button>

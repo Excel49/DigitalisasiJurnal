@@ -576,4 +576,185 @@ class PortalJurnalTest extends TestCase
                 ->assertForbidden();
         }
     }
+
+    public function test_https_reverse_proxy_and_relative_form_urls_prevent_mixed_content_warning(): void
+    {
+        $waitingJournal = Journal::where('status', Journal::STATUS_MENUNGGU_GURU)->firstOrFail();
+
+        $res = $this->actingAs($this->guru)
+            ->withHeaders(['X-Forwarded-Proto' => 'https'])
+            ->get('/guru/dashboard');
+
+        $res->assertOk();
+        $res->assertDontSee('data-url="http://', false);
+        $res->assertDontSee('action="http://', false);
+        $res->assertSee('data-url="/guru/journals/' . $waitingJournal->id . '/approve"', false);
+
+        $approveRes = $this->actingAs($this->guru)
+            ->withHeaders(['X-Forwarded-Proto' => 'https'])
+            ->patch('/guru/journals/' . $waitingJournal->id . '/approve', [
+                'guru_note' => 'Disetujui aman melalui HTTPS proxy.',
+            ]);
+
+        $approveRes->assertRedirect();
+        $location = (string) $approveRes->headers->get('Location');
+        $this->assertTrue(
+            str_starts_with($location, 'https://') || str_starts_with($location, '/'),
+            "Expected HTTPS or relative redirect Location, got: {$location}"
+        );
+    }
+
+    public function test_guru_dashboard_lists_guided_students_and_student_detail_enforces_anti_idor(): void
+    {
+        $otherGuru = User::create([
+            'kode_user' => 'U99',
+            'nomor_induk' => '19880909',
+            'nama' => 'Drs. Bambang Suryono',
+            'password' => 'guru999',
+            'role' => User::ROLE_GURU,
+            'kelas' => 'Pembimbing PKL',
+            'perusahaan' => 'SMK Prakarya Internasional Bandung',
+        ]);
+
+        $siswaOtherGuru = User::create([
+            'kode_user' => 'U98',
+            'nomor_induk' => '24259999',
+            'nama' => 'Dimas Saputra Lain',
+            'email' => 'dimas.lain@siswa.smk-pi.sch.id',
+            'no_telepon' => '081999888777',
+            'password' => 'siswa999',
+            'role' => User::ROLE_SISWA,
+            'guru_pembimbing_id' => $otherGuru->id,
+            'kelas' => 'XI TKRO 2',
+            'perusahaan' => 'PT Astra Internasional Bandung',
+        ]);
+
+        // Dashboard Guru utama menampilkan daftar siswa bimbingannya (Rizky & Siti) tetapi TIDAK menampilkan siswa milik Guru lain
+        $dashRes = $this->actingAs($this->guru)->get(route('guru.dashboard'));
+        $dashRes->assertOk();
+        $dashRes->assertSee('Daftar Siswa Bimbingan PKL');
+        $dashRes->assertSee($this->siswaA->nama);
+        $dashRes->assertSee($this->siswaA->perusahaan);
+        $dashRes->assertSee((string) $this->siswaA->email);
+        $dashRes->assertSee((string) $this->siswaA->no_telepon);
+        $dashRes->assertSee($this->siswaB->nama);
+        $dashRes->assertDontSee($siswaOtherGuru->nama);
+
+        // Halaman detail siswa bimbingan menampilkan data lengkap siswa & jurnalnya
+        $detailRes = $this->actingAs($this->guru)->get(route('guru.students.show', $this->siswaA));
+        $detailRes->assertOk();
+        $detailRes->assertSee('Informasi &amp; Biodata Siswa PKL', false);
+        $detailRes->assertSee($this->siswaA->nama);
+        $detailRes->assertSee($this->siswaA->nomor_induk);
+        $detailRes->assertSee($this->siswaA->kelas);
+        $detailRes->assertSee((string) $this->siswaA->perusahaan);
+        $detailRes->assertSee((string) $this->siswaA->email);
+        $detailRes->assertSee((string) $this->siswaA->no_telepon);
+
+        // Anti-IDOR: Guru utama tidak boleh membuka halaman detail siswa yang dibimbing oleh Guru lain
+        $this->actingAs($this->guru)
+            ->get(route('guru.students.show', $siswaOtherGuru))
+            ->assertForbidden();
+
+        // Siswa tidak boleh membuka halaman detail siswa bimbingan guru
+        $this->actingAs($this->siswaA)
+            ->get(route('guru.students.show', $this->siswaA))
+            ->assertForbidden();
+    }
+
+    public function test_guru_can_export_overall_and_per_student_pdf_and_excel_reports(): void
+    {
+        $otherGuru = User::create([
+            'kode_user' => 'U97',
+            'nomor_induk' => '19870707',
+            'nama' => 'Ibu Ratna Sari, M.Pd.',
+            'password' => 'guru777',
+            'role' => User::ROLE_GURU,
+            'kelas' => 'Pembimbing PKL',
+            'perusahaan' => 'SMK Prakarya Internasional Bandung',
+        ]);
+
+        $foreignStudent = User::create([
+            'kode_user' => 'U96',
+            'nomor_induk' => '24258888',
+            'nama' => 'Fajar Nugraha Asing',
+            'password' => 'siswa888',
+            'role' => User::ROLE_SISWA,
+            'guru_pembimbing_id' => $otherGuru->id,
+            'kelas' => 'XI TP 1',
+            'perusahaan' => 'PT Pindad Bandung',
+        ]);
+
+        // 1. Ekspor PDF Keseluruhan
+        $overallPdf = $this->actingAs($this->guru)->get(route('guru.export.pdf'));
+        $overallPdf->assertOk();
+        $this->assertSame('application/pdf', $overallPdf->headers->get('Content-Type'));
+        $pdfContent = $overallPdf->getContent();
+        $this->assertStringStartsWith('%PDF-1.4', (string) $pdfContent);
+        $this->assertStringEndsWith('%%EOF', trim((string) $pdfContent));
+
+        // 2. Ekspor Excel (.xlsx) Keseluruhan
+        $overallXlsx = $this->actingAs($this->guru)->get(route('guru.export.excel'));
+        $overallXlsx->assertOk();
+        $this->assertSame(
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            $overallXlsx->headers->get('Content-Type')
+        );
+
+        $tmpAll = tempnam(sys_get_temp_dir(), 'test_all_xlsx_');
+        file_put_contents($tmpAll, $overallXlsx->getContent());
+        $zipAll = new \ZipArchive();
+        $this->assertTrue($zipAll->open($tmpAll) === true);
+        $sheet1Xml = (string) $zipAll->getFromName('xl/worksheets/sheet1.xml');
+        $sheet2Xml = (string) $zipAll->getFromName('xl/worksheets/sheet2.xml');
+        $zipAll->close();
+        @unlink($tmpAll);
+
+        $this->assertStringContainsString($this->siswaA->nama, $sheet1Xml);
+        $this->assertStringContainsString($this->siswaB->nama, $sheet1Xml);
+        $this->assertStringNotContainsString($foreignStudent->nama, $sheet1Xml);
+        $this->assertStringContainsString('PT Sarana Pactindo Bandung', $sheet2Xml);
+
+        // 3. Ekspor PDF Per Siswa
+        $studentPdf = $this->actingAs($this->guru)->get(route('guru.students.export.pdf', $this->siswaA));
+        $studentPdf->assertOk();
+        $this->assertSame('application/pdf', $studentPdf->headers->get('Content-Type'));
+        $this->assertStringStartsWith('%PDF-1.4', (string) $studentPdf->getContent());
+        $this->assertStringContainsString(
+            $this->siswaA->nomor_induk,
+            (string) $studentPdf->headers->get('Content-Disposition')
+        );
+
+        // 4. Ekspor Excel (.xlsx) Per Siswa
+        $studentXlsx = $this->actingAs($this->guru)->get(route('guru.students.export.excel', $this->siswaA));
+        $studentXlsx->assertOk();
+        $this->assertSame(
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            $studentXlsx->headers->get('Content-Type')
+        );
+
+        $tmpStudent = tempnam(sys_get_temp_dir(), 'test_stu_xlsx_');
+        file_put_contents($tmpStudent, $studentXlsx->getContent());
+        $zipStu = new \ZipArchive();
+        $this->assertTrue($zipStu->open($tmpStudent) === true);
+        $stuSheet1 = (string) $zipStu->getFromName('xl/worksheets/sheet1.xml');
+        $stuSheet2 = (string) $zipStu->getFromName('xl/worksheets/sheet2.xml');
+        $zipStu->close();
+        @unlink($tmpStudent);
+
+        $this->assertStringContainsString($this->siswaA->nama, $stuSheet1);
+        $this->assertStringNotContainsString($this->siswaB->nama, $stuSheet1);
+        $this->assertStringContainsString('crimping ulang 6 kabel UTP Cat6', $stuSheet2);
+
+        // 5. Proteksi Anti-IDOR Ekspor Siswa milik Guru lain & RBAC Siswa
+        $this->actingAs($this->guru)
+            ->get(route('guru.students.export.pdf', $foreignStudent))
+            ->assertForbidden();
+        $this->actingAs($this->guru)
+            ->get(route('guru.students.export.excel', $foreignStudent))
+            ->assertForbidden();
+        $this->actingAs($this->siswaA)
+            ->get(route('guru.export.pdf'))
+            ->assertForbidden();
+    }
 }

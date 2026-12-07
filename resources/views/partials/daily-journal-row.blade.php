@@ -48,7 +48,6 @@
 
   <div class="daily-right-col">
     <div class="daily-badges">
-      <span class="badge badge-muted">v{{ $journal->version }}</span>
       <span class="badge {{ $badgeClass }}">{{ $journal->status_label }}</span>
     </div>
     <span class="daily-detail-cta">Lihat Detail &rarr;</span>

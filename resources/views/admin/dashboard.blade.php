@@ -57,7 +57,7 @@
   <section class="card">
     <div class="card-header">
       <h2>Semua Jurnal Aktif</h2>
-      <form method="GET" action="{{ route('admin.dashboard') }}" class="toolbar-form">
+      <form method="GET" action="{{ route('admin.dashboard', [], false) }}" class="toolbar-form">
         <input type="hidden" name="tab" value="aktif">
         <select name="siswa_id" aria-label="Filter siswa" onchange="this.form.submit()">
           <option value="ALL" {{ $selectedSiswa === 'ALL' ? 'selected' : '' }}>Semua Siswa</option>
@@ -87,7 +87,7 @@
   <section class="card">
     <div class="card-header">
       <h2>Log Riwayat Revisi (Audit Trail)</h2>
-      <form method="GET" action="{{ route('admin.dashboard') }}" class="toolbar-form">
+      <form method="GET" action="{{ route('admin.dashboard', [], false) }}" class="toolbar-form">
         <input type="hidden" name="tab" value="revisi">
         <select name="siswa_id" aria-label="Filter siswa log revisi" onchange="this.form.submit()">
           <option value="ALL" {{ $selectedSiswa === 'ALL' ? 'selected' : '' }}>Semua Siswa</option>
@@ -111,7 +111,7 @@
   <section class="card">
     <div class="card-header">
       <h2>Arsip Data Terhapus (Soft-Delete)</h2>
-      <form method="GET" action="{{ route('admin.dashboard') }}" class="toolbar-form">
+      <form method="GET" action="{{ route('admin.dashboard', [], false) }}" class="toolbar-form">
         <input type="hidden" name="tab" value="terhapus">
         <select name="siswa_id" aria-label="Filter siswa arsip terhapus" onchange="this.form.submit()">
           <option value="ALL" {{ $selectedSiswa === 'ALL' ? 'selected' : '' }}>Semua Siswa</option>

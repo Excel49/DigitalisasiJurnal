@@ -22,7 +22,7 @@
       <h2 id="profile-info-heading">Informasi Profil &amp; Kontak</h2>
     </div>
 
-    <form method="POST" action="{{ route('profile.update') }}" enctype="multipart/form-data">
+    <form method="POST" action="{{ route('profile.update', [], false) }}" enctype="multipart/form-data">
       @csrf
       @method('PUT')
 
@@ -124,7 +124,7 @@
       Gunakan kata sandi minimal 6 karakter yang kuat dan tidak mudah ditebak untuk menjaga keamanan akun Anda.
     </p>
 
-    <form method="POST" action="{{ route('profile.password') }}">
+    <form method="POST" action="{{ route('profile.password', [], false) }}">
       @csrf
       @method('PUT')
 

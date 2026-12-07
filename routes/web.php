@@ -54,6 +54,11 @@ Route::middleware(['auth', 'role:GURU'])
     ->name('guru.')
     ->group(function (): void {
         Route::get('/dashboard', [GuruJournalController::class, 'dashboard'])->name('dashboard');
+        Route::get('/export/pdf', [GuruJournalController::class, 'exportOverallPdf'])->name('export.pdf');
+        Route::get('/export/excel', [GuruJournalController::class, 'exportOverallExcel'])->name('export.excel');
+        Route::get('/siswa/{student}', [GuruJournalController::class, 'showStudent'])->name('students.show');
+        Route::get('/siswa/{student}/export/pdf', [GuruJournalController::class, 'exportStudentPdf'])->name('students.export.pdf');
+        Route::get('/siswa/{student}/export/excel', [GuruJournalController::class, 'exportStudentExcel'])->name('students.export.excel');
         Route::patch('/journals/{journal}/approve', [GuruJournalController::class, 'approve'])->name('journals.approve');
         Route::patch('/journals/{journal}/revise', [GuruJournalController::class, 'revise'])->name('journals.revise');
     });

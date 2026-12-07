@@ -13,7 +13,7 @@
       <p class="login-school">SMK Prakarya Internasional Bandung</p>
     </div>
 
-    <form method="POST" action="{{ route('login.submit') }}" class="login-form" novalidate>
+    <form method="POST" action="{{ route('login.submit', [], false) }}" class="login-form" novalidate>
       @csrf
 
       <div class="form-group">

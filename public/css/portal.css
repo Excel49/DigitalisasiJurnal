@@ -2432,3 +2432,341 @@ textarea {
     page-break-inside: avoid;
   }
 }
+
+
+/* ==================== GURU GUIDED STUDENTS, DETAIL PAGE & EXPORT BUTTONS ==================== */
+.stats-grid-5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.section-helper-text {
+  margin: 0.2rem 0 0;
+  font-size: 0.84rem;
+  color: var(--text-subtle);
+}
+
+.export-actions-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  align-items: center;
+}
+
+.btn-export-pdf {
+  background: #b91c1c;
+  color: #ffffff;
+  border: 1px solid #991b1b;
+}
+
+.btn-export-pdf:hover {
+  background: #991b1b;
+  color: #ffffff;
+}
+
+.btn-export-excel {
+  background: #15803d;
+  color: #ffffff;
+  border: 1px solid #166534;
+}
+
+.btn-export-excel:hover {
+  background: #166534;
+  color: #ffffff;
+}
+
+.btn-export-pdf-outline {
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+  font-weight: 700;
+}
+
+.btn-export-pdf-outline:hover {
+  background: #b91c1c;
+  color: #ffffff;
+  border-color: #b91c1c;
+}
+
+.btn-export-excel-outline {
+  background: #f0fdf4;
+  color: #15803d;
+  border: 1px solid #bbf7d0;
+  font-weight: 700;
+}
+
+.btn-export-excel-outline:hover {
+  background: #15803d;
+  color: #ffffff;
+  border-color: #15803d;
+}
+
+.guided-students-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+  gap: 1rem;
+}
+
+.guided-student-card {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 1.05rem 1.15rem;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.guided-student-card:hover {
+  border-color: var(--primary-border);
+  box-shadow: var(--shadow);
+}
+
+.guided-student-head {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+.guided-student-avatar {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: #030520;
+  border: 2px solid #ffcb17;
+  color: #ffcb17;
+  font-weight: 800;
+  font-size: 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.guided-student-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.guided-student-identity {
+  min-width: 0;
+  flex: 1;
+}
+
+.guided-student-name {
+  display: inline-block;
+  font-weight: 700;
+  font-size: 1rem;
+  color: var(--text);
+  text-decoration: none;
+  line-height: 1.3;
+}
+
+.guided-student-name:hover {
+  color: var(--primary);
+  text-decoration: underline;
+}
+
+.guided-student-sub {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  margin-top: 0.2rem;
+  font-size: 0.8rem;
+  color: var(--text-subtle);
+}
+
+.guided-student-details {
+  margin: 0;
+  padding: 0.7rem 0.85rem;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem 0.75rem;
+}
+
+.guided-student-details dt {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+  color: var(--text-subtle);
+}
+
+.guided-student-details dd {
+  margin: 0.1rem 0 0;
+  font-size: 0.83rem;
+  font-weight: 600;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.guided-student-counters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.counter-pill {
+  font-size: 0.75rem;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border-strong);
+  color: var(--text-muted);
+}
+
+.counter-pill.is-approved {
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+  color: #166534;
+}
+
+.counter-pill.is-waiting {
+  background: #fffbeb;
+  border-color: #fde68a;
+  color: #92400e;
+}
+
+.counter-pill.is-revision {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #991b1b;
+}
+
+.guided-student-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem;
+  margin-top: auto;
+  padding-top: 0.35rem;
+  border-top: 1px dashed var(--border);
+}
+
+.guided-export-btns {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.student-biodata-layout {
+  display: grid;
+  grid-template-columns: 150px 1fr;
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.student-biodata-avatar-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.65rem;
+  text-align: center;
+}
+
+.student-biodata-avatar {
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  background: #030520;
+  border: 3px solid #ffcb17;
+  color: #ffcb17;
+  font-weight: 800;
+  font-size: 1.9rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.student-biodata-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.student-biodata-grid {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.9rem 1.15rem;
+}
+
+.student-biodata-grid > div {
+  padding: 0.65rem 0.85rem;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.student-biodata-grid dt {
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+  color: var(--text-subtle);
+}
+
+.student-biodata-grid dd {
+  margin: 0.22rem 0 0;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1100px) {
+  .stats-grid-5 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .student-biodata-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .stats-grid-5 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .guided-students-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .guided-student-details {
+    grid-template-columns: 1fr;
+  }
+
+  .guided-student-footer {
+    flex-wrap: wrap;
+  }
+
+  .guided-detail-btn {
+    flex: 1;
+    justify-content: center;
+  }
+
+  .student-biodata-layout {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+
+  .student-biodata-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .export-actions-group {
+    width: 100%;
+  }
+
+  .export-actions-group .btn {
+    flex: 1;
+    justify-content: center;
+  }
+}
