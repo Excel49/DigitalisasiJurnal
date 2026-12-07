@@ -2,14 +2,21 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Journal;
 use App\Models\JournalActivity;
+use App\Models\JournalRevision;
 use App\Models\User;
+use App\Services\JournalService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class MediaController extends Controller
 {
+    public function __construct(
+        private readonly JournalService $journalService
+    ) {}
+
     public function profilePhoto(User $user): StreamedResponse
     {
         if (!$user->profile_photo_path || str_starts_with($user->profile_photo_path, 'data:image/')) {
@@ -32,7 +39,7 @@ class MediaController extends Controller
         $likeNeedle = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], basename($cleanPath)) . '%';
 
         $candidates = JournalActivity::query()
-            ->with('journal')
+            ->with('journal.user')
             ->where(function ($q) use ($cleanPath, $likeNeedle): void {
                 $q->where('photo_path', $cleanPath)
                     ->orWhere('photo_paths', 'like', $likeNeedle);
@@ -56,9 +63,14 @@ class MediaController extends Controller
             abort(403, 'Akses ditolak: Anda tidak berhak mengakses foto kegiatan siswa lain.');
         }
 
-        // Guru hanya boleh melihat/mengunduh foto pada jurnal aktif (bukan arsip terhapus atau versi revisi lama)
-        if ($user->isGuru() && ($journal->is_deleted || $activity->journal_version !== $journal->version)) {
-            abort(403, 'Akses ditolak untuk foto arsip atau versi revisi lama.');
+        // Anti-IDOR & RBAC Guru: Hanya boleh mengakses foto jurnal aktif versi terbaru milik siswa bimbingannya sendiri
+        if ($user->isGuru()) {
+            if ($journal->is_deleted || $activity->journal_version !== $journal->version) {
+                abort(403, 'Akses ditolak untuk foto arsip atau versi revisi lama.');
+            }
+            if (!$journal->user || !$this->journalService->isStudentGuidedByGuru($journal->user, $user)) {
+                abort(403, 'Akses ditolak: Foto ini milik siswa di bawah bimbingan Guru Pembimbing lain.');
+            }
         }
 
         if (!Storage::disk('public')->exists($cleanPath)) {
@@ -73,6 +85,55 @@ class MediaController extends Controller
             $downloadFilename = "jurnal-{$dateStr}-kegiatan-{$activity->urutan}-foto-{$photoNum}.{$ext}";
 
             return Storage::disk('public')->download($cleanPath, $downloadFilename);
+        }
+
+        return Storage::disk('public')->response($cleanPath);
+    }
+
+    public function signature(Request $request, string $path): StreamedResponse
+    {
+        $cleanPath = ltrim(str_replace('..', '', $path), '/');
+        $user = $request->user();
+
+        $journal = Journal::query()
+            ->with('user')
+            ->where('signature_data', $cleanPath)
+            ->latest('id')
+            ->first();
+
+        $isRevisionOnly = false;
+        if (!$journal) {
+            $likeNeedle = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], basename($cleanPath)) . '%';
+            $rev = JournalRevision::query()
+                ->with('journal.user')
+                ->where('snapshot', 'like', $likeNeedle)
+                ->latest('id')
+                ->get()
+                ->first(fn (JournalRevision $r) => ($r->snapshot['signature_data'] ?? '') === $cleanPath);
+
+            if (!$rev || !$rev->journal) {
+                abort(404, 'Data tanda tangan tidak ditemukan.');
+            }
+
+            $journal = $rev->journal;
+            $isRevisionOnly = true;
+        }
+
+        if ($user->isSiswa() && $journal->user_id !== $user->id) {
+            abort(403, 'Akses ditolak: Tanda tangan milik siswa lain.');
+        }
+
+        if ($user->isGuru()) {
+            if ($isRevisionOnly || $journal->is_deleted) {
+                abort(403, 'Akses ditolak untuk tanda tangan arsip atau versi revisi lama.');
+            }
+            if (!$journal->user || !$this->journalService->isStudentGuidedByGuru($journal->user, $user)) {
+                abort(403, 'Akses ditolak: Siswa berada di bawah bimbingan Guru Pembimbing lain.');
+            }
+        }
+
+        if (!Storage::disk('public')->exists($cleanPath)) {
+            abort(404, 'Berkas tanda tangan tidak ditemukan.');
         }
 
         return Storage::disk('public')->response($cleanPath);

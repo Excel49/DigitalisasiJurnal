@@ -19,7 +19,11 @@ class Journal extends Model
         'Praktik Industri / PKL',
         'Pemeliharaan Perangkat',
         'Pengembangan Sistem',
+        'Perawatan & Perbaikan Mesin / Otomotif',
+        'Produksi, Perakitan & Kelistrikan',
         'Administrasi & Dokumentasi',
+        'Keselamatan Kerja (K3) & Persiapan Alat',
+        'Lainnya',
     ];
 
     protected $fillable = [
@@ -136,6 +140,25 @@ class Journal extends Model
     public function isEditableBySiswa(): bool
     {
         return !$this->is_deleted && $this->status === self::STATUS_REVISI_GURU;
+    }
+
+    public static function resolveSignatureUrl(?string $rawSignature): string
+    {
+        $sig = trim((string) $rawSignature);
+        if ($sig === '') {
+            return '';
+        }
+
+        if (str_starts_with($sig, 'data:image/')) {
+            return $sig;
+        }
+
+        return route('media.signature', ['path' => $sig], false);
+    }
+
+    public function getSignatureUrlAttribute(): string
+    {
+        return self::resolveSignatureUrl($this->signature_data);
     }
 
     public function getStatusLabelAttribute(): string

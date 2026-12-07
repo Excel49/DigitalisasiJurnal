@@ -337,15 +337,18 @@ class PortalJurnalTest extends TestCase
         $this->assertSame(Journal::STATUS_MENUNGGU_GURU, $created->status);
         $this->assertCount(2, $created->current_activities);
 
-        // Snapshot versi 1 menyimpan kegiatan lama beserta photo_path lama & TTD lama
+        // Snapshot versi 1 menyimpan kegiatan lama beserta photo_path lama & file TTD lama di disk
         $rev = JournalRevision::where('journal_id', $created->id)->first();
         $this->assertNotNull($rev);
         $this->assertSame('EDIT', $rev->action_type);
         $this->assertSame(1, $rev->version_number);
         $this->assertCount(1, $rev->snapshot['activities']);
         $this->assertSame($oldPhotoPath, $rev->snapshot['activities'][0]['photo_path']);
-        $this->assertSame(self::VALID_PNG_SIG_1, $rev->snapshot['signature_data']);
+        $this->assertStringStartsWith('journal-signatures/', (string) $rev->snapshot['signature_data']);
+        $this->assertNotSame($created->signature_data, $rev->snapshot['signature_data']);
         Storage::disk('public')->assertExists($oldPhotoPath);
+        Storage::disk('public')->assertExists($rev->snapshot['signature_data']);
+        Storage::disk('public')->assertExists($created->signature_data);
     }
 
     public function test_soft_delete_preserves_row_hides_from_guru_and_shows_in_owner_and_admin_archives(): void
@@ -629,27 +632,51 @@ class PortalJurnalTest extends TestCase
             'perusahaan' => 'PT Astra Internasional Bandung',
         ]);
 
-        // Dashboard Guru utama menampilkan daftar siswa bimbingannya (Rizky & Siti) tetapi TIDAK menampilkan siswa milik Guru lain
+        // 1. Halaman Validasi Jurnal (/guru/dashboard) menyatukan filter Menunggu Validasi, Perlu Revisi, dan Disetujui Final
         $dashRes = $this->actingAs($this->guru)->get(route('guru.dashboard'));
         $dashRes->assertOk();
-        $dashRes->assertSee('Daftar Siswa Bimbingan PKL');
-        $dashRes->assertSee($this->siswaA->nama);
-        $dashRes->assertSee($this->siswaA->perusahaan);
-        $dashRes->assertSee((string) $this->siswaA->email);
-        $dashRes->assertSee((string) $this->siswaA->no_telepon);
-        $dashRes->assertSee($this->siswaB->nama);
-        $dashRes->assertDontSee($siswaOtherGuru->nama);
+        $dashRes->assertSee('Validasi Jurnal PKL Siswa');
+        $dashRes->assertSee('Menunggu Validasi');
+        $dashRes->assertSee('Perlu Revisi');
+        $dashRes->assertSee('Disetujui Final');
 
-        // Halaman detail siswa bimbingan menampilkan data lengkap siswa & jurnalnya
+        // 2. Halaman Siswa Bimbingan (/guru/siswa) berupa baris singkat (ID/NIS, Nama, Kelas & Jurusan, tombol Detail)
+        $listRes = $this->actingAs($this->guru)->get(route('guru.students.index'));
+        $listRes->assertOk();
+        $listRes->assertSee('Daftar Siswa Bimbingan');
+        $listRes->assertSee($this->siswaA->nomor_induk);
+        $listRes->assertSee($this->siswaA->nama);
+        $listRes->assertSee($this->siswaA->kelas);
+        $listRes->assertSee(route('guru.students.show', $this->siswaA), false);
+        $listRes->assertSee($this->siswaB->nama);
+        $listRes->assertDontSee($siswaOtherGuru->nama);
+        // Baris daftar siswa tetap ringkas (email & telepon hanya muncul setelah klik tombol Detail)
+        $listRes->assertDontSee((string) $this->siswaA->no_telepon);
+
+        // 3. Halaman Detail Informasi Siswa (/guru/siswa/{student}) menampilkan semua informasi siswa secara Read-Only
         $detailRes = $this->actingAs($this->guru)->get(route('guru.students.show', $this->siswaA));
         $detailRes->assertOk();
         $detailRes->assertSee('Informasi &amp; Biodata Siswa PKL', false);
+        $detailRes->assertSee('Data Hanya Baca (Read-Only)');
         $detailRes->assertSee($this->siswaA->nama);
         $detailRes->assertSee($this->siswaA->nomor_induk);
+        $detailRes->assertSee($this->siswaA->kode_user);
         $detailRes->assertSee($this->siswaA->kelas);
         $detailRes->assertSee((string) $this->siswaA->perusahaan);
         $detailRes->assertSee((string) $this->siswaA->email);
         $detailRes->assertSee((string) $this->siswaA->no_telepon);
+        $detailRes->assertDontSee('name="nama"', false);
+        $detailRes->assertDontSee('name="no_telepon"', false);
+
+        // 4. Halaman Rekap Laporan terpadu (/guru/rekap) memuat unduhan PDF & Excel keseluruhan maupun per siswa
+        $rekapRes = $this->actingAs($this->guru)->get(route('guru.rekap'));
+        $rekapRes->assertOk();
+        $rekapRes->assertSee('Rekap Laporan Data &amp; Jurnal PKL', false);
+        $rekapRes->assertSee(route('guru.export.pdf'), false);
+        $rekapRes->assertSee(route('guru.export.excel'), false);
+        $rekapRes->assertSee(route('guru.students.export.pdf', $this->siswaA), false);
+        $rekapRes->assertSee(route('guru.students.export.excel', $this->siswaA), false);
+        $rekapRes->assertDontSee($siswaOtherGuru->nama);
 
         // Anti-IDOR: Guru utama tidak boleh membuka halaman detail siswa yang dibimbing oleh Guru lain
         $this->actingAs($this->guru)
@@ -756,5 +783,158 @@ class PortalJurnalTest extends TestCase
         $this->actingAs($this->siswaA)
             ->get(route('guru.export.pdf'))
             ->assertForbidden();
+    }
+
+    public function test_login_rate_limiting_and_inactive_user_rejection(): void
+    {
+        for ($i = 0; $i < 5; $i++) {
+            $this->post('/login', [
+                'nomor_induk' => '24251001',
+                'password' => 'salah-terus',
+            ])->assertSessionHasErrors('nomor_induk');
+        }
+
+        // Percobaan ke-6 langsung ditahan oleh RateLimiter walaupun kata sandi benar
+        $throttled = $this->post('/login', [
+            'nomor_induk' => '24251001',
+            'password' => 'siswa123',
+        ]);
+        $throttled->assertSessionHasErrors('nomor_induk');
+        $this->assertGuest();
+
+        // Akun dinonaktifkan -> tidak dapat login
+        $this->siswaB->update(['is_active' => false]);
+        $this->post('/login', [
+            'nomor_induk' => '24251002',
+            'password' => 'siswa456',
+        ])->assertSessionHasErrors('nomor_induk');
+        $this->assertGuest();
+    }
+
+    public function test_strict_guru_guidance_hides_unassigned_students_and_blocks_foreign_guru_photo_access(): void
+    {
+        $unassignedSiswa = User::create([
+            'kode_user' => 'U50',
+            'nomor_induk' => '24255050',
+            'nama' => 'Siswa Belum Ada Pembimbing',
+            'email' => 'unassigned@siswa.smk-pi.sch.id',
+            'password' => 'siswa5050',
+            'role' => User::ROLE_SISWA,
+            'guru_pembimbing_id' => null,
+            'kelas' => 'XI TITL 1',
+            'perusahaan' => 'PT PLN Bandung',
+        ]);
+
+        // H3: Siswa yang belum ditugaskan guru pembimbing TIDAK bocor ke daftar guru
+        $this->actingAs($this->guru)
+            ->get(route('guru.students.index'))
+            ->assertOk()
+            ->assertDontSee($unassignedSiswa->nama);
+
+        $this->actingAs($this->guru)
+            ->get(route('guru.students.show', $unassignedSiswa))
+            ->assertForbidden();
+
+        // H4: Guru lain ditolak saat mengakses foto kegiatan & file tanda tangan milik siswa bimbingan Guru utama
+        $otherGuru = User::create([
+            'kode_user' => 'U51',
+            'nomor_induk' => '19890505',
+            'nama' => 'Guru Lain Penguji',
+            'password' => 'guru5151',
+            'role' => User::ROLE_GURU,
+            'kelas' => 'Pembimbing PKL',
+            'perusahaan' => 'SMK Prakarya Internasional Bandung',
+        ]);
+
+        $journalA = $this->journalService->createJournal($this->siswaA, [
+            'tanggal' => '2026-12-06',
+            'activities' => [
+                [
+                    'kategori' => 'Praktik Industri / PKL',
+                    'jam_mulai' => '08:00',
+                    'jam_selesai' => '15:00',
+                    'uraian' => 'Pengujian isolasi akses berkas foto antar guru pembimbing',
+                    'photo' => $this->fakePhoto('isolasi-guru.png'),
+                ],
+            ],
+            'pemdis_name' => 'Budi Santoso',
+            'signature_data' => self::VALID_PNG_SIG_1,
+        ]);
+
+        $photoPath = $journalA->current_activities->first()->photo_path;
+        $sigPath = $journalA->signature_data;
+
+        $this->actingAs($this->guru)
+            ->get(route('media.activity-photo', ['path' => $photoPath]))
+            ->assertOk();
+        $this->actingAs($this->guru)
+            ->get(route('media.signature', ['path' => $sigPath]))
+            ->assertOk();
+
+        $this->actingAs($otherGuru)
+            ->get(route('media.activity-photo', ['path' => $photoPath]))
+            ->assertForbidden();
+        $this->actingAs($otherGuru)
+            ->get(route('media.signature', ['path' => $sigPath]))
+            ->assertForbidden();
+    }
+
+    public function test_admin_can_manage_users_assign_guru_reset_password_import_csv_and_export_reports(): void
+    {
+        // 1. Tambah siswa baru oleh Admin & tugaskan ke Guru utama
+        $this->actingAs($this->admin)
+            ->post(route('admin.users.store'), [
+                'nomor_induk' => '24253001',
+                'nama' => 'Gilang Ramadhan Baru',
+                'role' => User::ROLE_SISWA,
+                'kelas' => 'XI TP 2',
+                'perusahaan' => 'PT Dirgantara Indonesia',
+                'guru_pembimbing_id' => $this->guru->id,
+                'email' => 'gilang.baru@siswa.smk-pi.sch.id',
+                'no_telepon' => '081355553001',
+                'password' => 'awal123',
+                'is_active' => '1',
+            ])
+            ->assertRedirect(route('admin.users.index'));
+
+        $gilang = User::where('nomor_induk', '24253001')->firstOrFail();
+        $this->assertSame($this->guru->id, $gilang->guru_pembimbing_id);
+
+        // 2. Reset kata sandi oleh Admin (L7)
+        $this->actingAs($this->admin)
+            ->patch(route('admin.users.reset-password', $gilang), [
+                'new_password' => 'resetbaru123',
+                'new_password_confirmation' => 'resetbaru123',
+            ])
+            ->assertRedirect(route('admin.users.edit', $gilang));
+
+        // 3. Impor CSV massal (1 Guru baru + 1 Siswa baru yang merujuk NIP Guru tersebut)
+        $csvContent = implode("\r\n", [
+            'nomor_induk;nama;role;kelas;perusahaan;nip_guru_pembimbing;email;no_telepon;password',
+            '19901111;Pak Dadan Supardan, S.T.;GURU;Pembimbing PKL;SMK Prakarya Internasional Bandung;;dadan@smk-pi.sch.id;081299991111;guru123',
+            '24253002;Putri Maharani CSV;SISWA;XI TKRO 1;PT Toyota Auto2000 Bandung;19901111;putri.csv@siswa.smk-pi.sch.id;081355553002;siswa123',
+        ]);
+        $csvFile = UploadedFile::fake()->createWithContent('angkatan-baru.csv', $csvContent);
+
+        $this->actingAs($this->admin)
+            ->post(route('admin.users.import'), ['csv_file' => $csvFile])
+            ->assertRedirect(route('admin.users.index'));
+
+        $pakDadan = User::where('nomor_induk', '19901111')->firstOrFail();
+        $putriCsv = User::where('nomor_induk', '24253002')->firstOrFail();
+        $this->assertSame($pakDadan->id, $putriCsv->guru_pembimbing_id);
+
+        // 4. Ekspor PDF & Excel oleh Admin (M5) serta verifikasi gambar TTD tersemat di PDF (M4)
+        $adminPdf = $this->actingAs($this->admin)->get(route('admin.export.pdf'));
+        $adminPdf->assertOk();
+        $this->assertSame('application/pdf', $adminPdf->headers->get('Content-Type'));
+        $this->assertStringContainsString('/ImSig', (string) $adminPdf->getContent());
+
+        $adminXlsx = $this->actingAs($this->admin)->get(route('admin.export.excel'));
+        $adminXlsx->assertOk();
+        $this->assertSame(
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            $adminXlsx->headers->get('Content-Type')
+        );
     }
 }

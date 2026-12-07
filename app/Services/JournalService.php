@@ -8,6 +8,8 @@ use App\Models\JournalRevision;
 use App\Models\User;
 use App\Support\SignatureValidator;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -208,6 +210,7 @@ class JournalService
         return DB::transaction(function () use ($actor, $validated, $validApproval) {
             $storedActivities = $this->storeActivityPhotos($validated['activities']);
             $summary = $this->summarizeActivities($storedActivities);
+            $storedSignature = $this->storeSignatureFile($validApproval['signature_data']);
 
             $journal = Journal::create([
                 'user_id' => $actor->id,
@@ -223,7 +226,7 @@ class JournalService
                 'kendala' => $summary['kendala'],
                 'status' => Journal::STATUS_MENUNGGU_GURU,
                 'pemdis_name' => $validApproval['pemdis_name'],
-                'signature_data' => $validApproval['signature_data'],
+                'signature_data' => $storedSignature,
                 'signed_at' => now(),
                 'guru_note' => null,
                 'guru_approved_by' => null,
@@ -314,6 +317,7 @@ class JournalService
             $newVersion = $journal->version + 1;
             $storedActivities = $this->storeActivityPhotos($validated['activities']);
             $summary = $this->summarizeActivities($storedActivities);
+            $storedSignature = $this->storeSignatureFile($validApproval['signature_data']);
 
             foreach ($storedActivities as $act) {
                 JournalActivity::create([
@@ -339,7 +343,7 @@ class JournalService
                 'kendala' => $summary['kendala'],
                 'status' => Journal::STATUS_MENUNGGU_GURU,
                 'pemdis_name' => $validApproval['pemdis_name'],
-                'signature_data' => $validApproval['signature_data'],
+                'signature_data' => $storedSignature,
                 'signed_at' => now(),
                 'guru_note' => null,
                 'guru_approved_by' => null,
@@ -472,14 +476,13 @@ class JournalService
     }
 
     /**
-     * Mengambil daftar jurnal aktif dengan proteksi RBAC & Anti-IDOR.
+     * Membangun query dasar jurnal aktif dengan proteksi RBAC & Anti-IDOR.
      *
      * @param array<string, mixed> $filters
-     * @return Collection<int, Journal>
      */
-    public function getActiveJournals(User $actor, array $filters = []): Collection
+    private function buildActiveJournalsQuery(User $actor, array $filters = []): Builder
     {
-        $query = Journal::query()->with('activities')->active();
+        $query = Journal::query()->active();
 
         if ($actor->isSiswa()) {
             if (isset($filters['user_id']) && (int) $filters['user_id'] !== $actor->id) {
@@ -490,10 +493,7 @@ class JournalService
             if ($actor->isGuru()) {
                 $query->whereHas('user', function ($uq) use ($actor): void {
                     $uq->where('role', User::ROLE_SISWA)
-                        ->where(function ($sub) use ($actor): void {
-                            $sub->where('guru_pembimbing_id', $actor->id)
-                                ->orWhereNull('guru_pembimbing_id');
-                        });
+                        ->where('guru_pembimbing_id', $actor->id);
                 });
             }
 
@@ -510,7 +510,7 @@ class JournalService
             $q = trim((string) $filters['search']);
             if ($q !== '') {
                 $like = '%' . $q . '%';
-                $query->where(function ($sub) use ($like) {
+                $query->where(function ($sub) use ($like): void {
                     $sub->where('nama_siswa', 'like', $like)
                         ->orWhere('nomor_induk', 'like', $like)
                         ->orWhere('uraian', 'like', $like)
@@ -520,7 +520,59 @@ class JournalService
             }
         }
 
-        return $query
+        return $query;
+    }
+
+    /**
+     * Menghitung statistik status jurnal secara efisien melalui query agregat SQL (COUNT + GROUP BY).
+     *
+     * @return array{total: int, waiting: int, approved: int, revision: int}
+     */
+    public function getJournalStats(User $actor, ?int $targetUserId = null): array
+    {
+        $filters = $targetUserId !== null ? ['user_id' => $targetUserId] : [];
+        $grouped = $this->buildActiveJournalsQuery($actor, $filters)
+            ->selectRaw('status, COUNT(*) as aggregate')
+            ->groupBy('status')
+            ->pluck('aggregate', 'status');
+
+        $waiting = (int) ($grouped[Journal::STATUS_MENUNGGU_GURU] ?? 0);
+        $approved = (int) ($grouped[Journal::STATUS_DISETUJUI_FINAL] ?? 0);
+        $revision = (int) ($grouped[Journal::STATUS_REVISI_GURU] ?? 0);
+
+        return [
+            'total' => $waiting + $approved + $revision,
+            'waiting' => $waiting,
+            'approved' => $approved,
+            'revision' => $revision,
+        ];
+    }
+
+    /**
+     * Mengambil daftar jurnal aktif terpaginasi dengan proteksi RBAC & Anti-IDOR.
+     *
+     * @param array<string, mixed> $filters
+     */
+    public function paginateActiveJournals(User $actor, array $filters = [], int $perPage = 15): LengthAwarePaginator
+    {
+        return $this->buildActiveJournalsQuery($actor, $filters)
+            ->with('activities')
+            ->orderByDesc('tanggal')
+            ->orderByDesc('id')
+            ->paginate($perPage)
+            ->withQueryString();
+    }
+
+    /**
+     * Mengambil seluruh daftar jurnal aktif (untuk ekspor PDF/Excel/Cetak A4) dengan proteksi RBAC & Anti-IDOR.
+     *
+     * @param array<string, mixed> $filters
+     * @return Collection<int, Journal>
+     */
+    public function getActiveJournals(User $actor, array $filters = []): Collection
+    {
+        return $this->buildActiveJournalsQuery($actor, $filters)
+            ->with('activities')
             ->orderByDesc('tanggal')
             ->orderByDesc('id')
             ->get();
@@ -583,12 +635,13 @@ class JournalService
     }
 
     /**
-     * Memeriksa apakah seorang siswa berada dalam cakupan bimbingan guru terkait.
+     * Memeriksa apakah seorang siswa berada secara eksplisit dalam cakupan bimbingan guru terkait.
      */
     public function isStudentGuidedByGuru(User $student, User $guru): bool
     {
         return $student->isSiswa()
-            && ($student->guru_pembimbing_id === null || (int) $student->guru_pembimbing_id === (int) $guru->id);
+            && $student->guru_pembimbing_id !== null
+            && (int) $student->guru_pembimbing_id === (int) $guru->id;
     }
 
     /**
@@ -613,10 +666,7 @@ class JournalService
             ]);
 
         if ($actor->isGuru()) {
-            $query->where(function ($sub) use ($actor): void {
-                $sub->where('guru_pembimbing_id', $actor->id)
-                    ->orWhereNull('guru_pembimbing_id');
-            });
+            $query->where('guru_pembimbing_id', $actor->id);
         }
 
         $cleanSearch = trim($search);
@@ -692,6 +742,25 @@ class JournalService
         }
 
         return $result;
+    }
+
+    /**
+     * Menyimpan tanda tangan PNG base64 sebagai berkas ringan di disk public (menghemat ukuran kolom DB & snapshot).
+     */
+    private function storeSignatureFile(string $signatureData): string
+    {
+        if (str_starts_with($signatureData, 'data:image/png;base64,')) {
+            $rawBase64 = substr($signatureData, strlen('data:image/png;base64,'));
+            $binary = base64_decode($rawBase64, true);
+            if ($binary !== false && $binary !== '') {
+                $path = 'journal-signatures/' . now()->format('Y/m') . '/' . Str::uuid()->toString() . '.png';
+                Storage::disk('public')->put($path, $binary);
+
+                return $path;
+            }
+        }
+
+        return $signatureData;
     }
 
     /**

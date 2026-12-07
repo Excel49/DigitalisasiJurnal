@@ -70,6 +70,8 @@
         <div class="empty-state">Belum ada jurnal harian pada filter ini.</div>
       @endforelse
     </div>
+
+    @include('partials.pagination', ['paginator' => $activeJournals])
   </section>
 @elseif ($activeTab === 'revisi')
   <section class="card" aria-labelledby="siswa-rev-heading">

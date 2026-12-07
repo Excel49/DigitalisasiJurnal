@@ -106,13 +106,16 @@
     </div>
 
     @if (!empty($snap['signature_data']))
+      @php
+        $snapSigUrl = \App\Models\Journal::resolveSignatureUrl($snap['signature_data']);
+      @endphp
       <div class="sig-box">
         <img
           class="sig-thumb"
-          src="{{ $snap['signature_data'] }}"
+          src="{{ $snapSigUrl }}"
           alt="TTD Pemdis Lama"
           data-modal-type="zoom-sig"
-          data-src="{{ $snap['signature_data'] }}"
+          data-src="{{ $snapSigUrl }}"
           data-pemdis="{{ $snap['pemdis_name'] ?? '-' }}"
         >
         <div class="sig-caption">Pemdis Lama: {{ $snap['pemdis_name'] ?? '-' }}</div>

@@ -66,7 +66,7 @@
             @endforeach
           </td>
           <td class="print-sig-cell">
-            <img class="print-sig-img" src="{{ $journal->signature_data }}" alt="TTD Pemdis">
+            <img class="print-sig-img" src="{{ $journal->signature_url }}" alt="TTD Pemdis">
             <div><strong>{{ $journal->pemdis_name }}</strong></div>
             <div style="font-size: 7.5pt;">{{ $journal->signed_at->format('d/m/Y H:i') }}</div>
           </td>

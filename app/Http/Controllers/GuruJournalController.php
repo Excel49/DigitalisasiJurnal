@@ -31,20 +31,25 @@ class GuruJournalController extends Controller
             ? (int) $studentFilterRaw
             : null;
 
-        $students = $this->journalService->getGuidedStudents($user);
-        $allActive = $this->journalService->getActiveJournals($user);
-        $journals = $this->journalService->getActiveJournals($user, [
+        $students = User::query()
+            ->where('role', User::ROLE_SISWA)
+            ->where('guru_pembimbing_id', $user->id)
+            ->orderBy('nama')
+            ->get(['id', 'nama', 'nomor_induk']);
+
+        $journalStats = $this->journalService->getJournalStats($user);
+        $journals = $this->journalService->paginateActiveJournals($user, [
             'status' => $statusFilter,
             'search' => $search,
             'user_id' => $selectedStudentId ?? 'ALL',
-        ]);
+        ], 15);
 
         $stats = [
             'students' => $students->count(),
-            'total' => $allActive->count(),
-            'waiting' => $allActive->where('status', Journal::STATUS_MENUNGGU_GURU)->count(),
-            'approved' => $allActive->where('status', Journal::STATUS_DISETUJUI_FINAL)->count(),
-            'revision' => $allActive->where('status', Journal::STATUS_REVISI_GURU)->count(),
+            'total' => $journalStats['total'],
+            'waiting' => $journalStats['waiting'],
+            'approved' => $journalStats['approved'],
+            'revision' => $journalStats['revision'],
         ];
 
         return view('guru.dashboard', [
@@ -58,19 +63,59 @@ class GuruJournalController extends Controller
         ]);
     }
 
+    public function students(Request $request): View
+    {
+        $guru = $request->user();
+        $search = (string) $request->query('search', '');
+        $students = $this->journalService->getGuidedStudents($guru, $search);
+
+        return view('guru.students', [
+            'user' => $guru,
+            'students' => $students,
+            'search' => $search,
+        ]);
+    }
+
+    public function rekap(Request $request): View
+    {
+        $guru = $request->user();
+        $search = (string) $request->query('search', '');
+        $students = $this->journalService->getGuidedStudents($guru, $search);
+        $journalStats = $this->journalService->getJournalStats($guru);
+
+        $stats = [
+            'students' => User::query()
+                ->where('role', User::ROLE_SISWA)
+                ->where('guru_pembimbing_id', $guru->id)
+                ->count(),
+            'total' => $journalStats['total'],
+            'approved' => $journalStats['approved'],
+            'waiting' => $journalStats['waiting'],
+            'revision' => $journalStats['revision'],
+        ];
+
+        return view('guru.rekap', [
+            'user' => $guru,
+            'students' => $students,
+            'stats' => $stats,
+            'search' => $search,
+        ]);
+    }
+
     public function showStudent(Request $request, User $student): View
     {
         $guru = $request->user();
         $student = $this->journalService->getGuidedStudentDetail($guru, $student);
         $statusFilter = (string) $request->query('status', 'ALL');
 
+        $journalStats = $this->journalService->getJournalStats($guru, $student->id);
         $allStudentJournals = $this->journalService->getActiveJournals($guru, [
             'user_id' => $student->id,
         ]);
-        $filteredJournals = $this->journalService->getActiveJournals($guru, [
+        $filteredJournals = $this->journalService->paginateActiveJournals($guru, [
             'user_id' => $student->id,
             'status' => $statusFilter,
-        ]);
+        ], 15);
 
         $totalActivities = $allStudentJournals->sum(
             fn (Journal $j) => $j->current_activities->count()
@@ -80,10 +125,10 @@ class GuruJournalController extends Controller
         );
 
         $studentStats = [
-            'total' => $allStudentJournals->count(),
-            'waiting' => $allStudentJournals->where('status', Journal::STATUS_MENUNGGU_GURU)->count(),
-            'approved' => $allStudentJournals->where('status', Journal::STATUS_DISETUJUI_FINAL)->count(),
-            'revision' => $allStudentJournals->where('status', Journal::STATUS_REVISI_GURU)->count(),
+            'total' => $journalStats['total'],
+            'waiting' => $journalStats['waiting'],
+            'approved' => $journalStats['approved'],
+            'revision' => $journalStats['revision'],
             'activities' => $totalActivities,
             'photos' => $totalPhotos,
             'latest_pemdis' => $allStudentJournals->first()?->pemdis_name,

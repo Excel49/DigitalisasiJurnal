@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AdminAuditController;
+use App\Http\Controllers\AdminUserController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\GuruJournalController;
 use App\Http\Controllers\MediaController;
@@ -27,11 +28,16 @@ Route::middleware('auth')->group(function (): void {
     Route::get('/media/profile-photo/{user}', [MediaController::class, 'profilePhoto'])->name('media.profile-photo');
 });
 
-/* ==================== MEDIA FOTO KEGIATAN (AUTH + RBAC ANTI-IDOR) ==================== */
+/* ==================== MEDIA FOTO & TANDA TANGAN (AUTH + RBAC ANTI-IDOR) ==================== */
 Route::get('/media/activity-photo/{path}', [MediaController::class, 'activityPhoto'])
     ->where('path', '.*')
     ->middleware('auth')
     ->name('media.activity-photo');
+
+Route::get('/media/signature/{path}', [MediaController::class, 'signature'])
+    ->where('path', '.*')
+    ->middleware('auth')
+    ->name('media.signature');
 
 /* ==================== PERAN SISWA ==================== */
 Route::middleware(['auth', 'role:SISWA'])
@@ -54,19 +60,37 @@ Route::middleware(['auth', 'role:GURU'])
     ->name('guru.')
     ->group(function (): void {
         Route::get('/dashboard', [GuruJournalController::class, 'dashboard'])->name('dashboard');
+        Route::get('/siswa', [GuruJournalController::class, 'students'])->name('students.index');
+        Route::get('/siswa/{student}', [GuruJournalController::class, 'showStudent'])->name('students.show');
+        Route::get('/rekap', [GuruJournalController::class, 'rekap'])->name('rekap');
         Route::get('/export/pdf', [GuruJournalController::class, 'exportOverallPdf'])->name('export.pdf');
         Route::get('/export/excel', [GuruJournalController::class, 'exportOverallExcel'])->name('export.excel');
-        Route::get('/siswa/{student}', [GuruJournalController::class, 'showStudent'])->name('students.show');
         Route::get('/siswa/{student}/export/pdf', [GuruJournalController::class, 'exportStudentPdf'])->name('students.export.pdf');
         Route::get('/siswa/{student}/export/excel', [GuruJournalController::class, 'exportStudentExcel'])->name('students.export.excel');
         Route::patch('/journals/{journal}/approve', [GuruJournalController::class, 'approve'])->name('journals.approve');
         Route::patch('/journals/{journal}/revise', [GuruJournalController::class, 'revise'])->name('journals.revise');
     });
 
-/* ==================== PERAN ADMINISTRATOR ==================== */
+/* ==================== PERAN ADMINISTRATOR / HUBIN ==================== */
 Route::middleware(['auth', 'role:ADMIN'])
     ->prefix('admin')
     ->name('admin.')
     ->group(function (): void {
         Route::get('/dashboard', [AdminAuditController::class, 'dashboard'])->name('dashboard');
+
+        Route::get('/pengguna', [AdminUserController::class, 'index'])->name('users.index');
+        Route::get('/pengguna/tambah', [AdminUserController::class, 'create'])->name('users.create');
+        Route::post('/pengguna', [AdminUserController::class, 'store'])->name('users.store');
+        Route::get('/pengguna/template-csv', [AdminUserController::class, 'downloadTemplateCsv'])->name('users.template-csv');
+        Route::post('/pengguna/import', [AdminUserController::class, 'importCsv'])->name('users.import');
+        Route::get('/pengguna/{managedUser}/edit', [AdminUserController::class, 'edit'])->name('users.edit');
+        Route::put('/pengguna/{managedUser}', [AdminUserController::class, 'update'])->name('users.update');
+        Route::patch('/pengguna/{managedUser}/reset-password', [AdminUserController::class, 'resetPassword'])->name('users.reset-password');
+        Route::patch('/pengguna/{managedUser}/toggle-status', [AdminUserController::class, 'toggleStatus'])->name('users.toggle-status');
+
+        Route::get('/rekap', [AdminAuditController::class, 'rekap'])->name('rekap');
+        Route::get('/export/pdf', [AdminAuditController::class, 'exportOverallPdf'])->name('export.pdf');
+        Route::get('/export/excel', [AdminAuditController::class, 'exportOverallExcel'])->name('export.excel');
+        Route::get('/siswa/{student}/export/pdf', [AdminAuditController::class, 'exportStudentPdf'])->name('students.export.pdf');
+        Route::get('/siswa/{student}/export/excel', [AdminAuditController::class, 'exportStudentExcel'])->name('students.export.excel');
     });

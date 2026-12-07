@@ -82,6 +82,10 @@
         <div class="empty-state">Tidak ada jurnal aktif pada filter ini.</div>
       @endforelse
     </div>
+
+    @if ($activeJournals)
+      @include('partials.pagination', ['paginator' => $activeJournals])
+    @endif
   </section>
 @elseif ($activeTab === 'revisi')
   <section class="card">

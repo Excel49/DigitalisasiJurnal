@@ -26,6 +26,7 @@ class User extends Authenticatable
         'no_telepon',
         'password',
         'role',
+        'is_active',
         'guru_pembimbing_id',
         'kelas',
         'perusahaan',
@@ -41,6 +42,7 @@ class User extends Authenticatable
     {
         return [
             'password' => 'hashed',
+            'is_active' => 'boolean',
         ];
     }
 

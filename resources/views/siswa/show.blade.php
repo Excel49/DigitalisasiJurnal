@@ -190,10 +190,10 @@
         <span class="journal-label">Tanda Tangan Pembimbing Perusahaan</span>
         <img
           class="sig-thumb"
-          src="{{ $journal->signature_data }}"
+          src="{{ $journal->signature_url }}"
           alt="TTD Pemdis {{ $journal->pemdis_name }}"
           data-modal-type="zoom-sig"
-          data-src="{{ $journal->signature_data }}"
+          data-src="{{ $journal->signature_url }}"
           data-pemdis="{{ $journal->pemdis_name }}"
         >
         <div class="sig-caption">{{ $journal->pemdis_name }}</div>

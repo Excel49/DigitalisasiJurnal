@@ -26,21 +26,28 @@ class SiswaJournalController extends Controller
         }
 
         $user = $request->user();
-        $allActive = $this->journalService->getActiveJournals($user);
-        $revisions = $this->journalService->getRevisions($user);
-        $deletedJournals = $this->journalService->getDeletedJournals($user);
+        $journalStats = $this->journalService->getJournalStats($user);
 
         $stats = [
-            'total' => $allActive->count(),
-            'waiting' => $allActive->where('status', Journal::STATUS_MENUNGGU_GURU)->count(),
-            'approved' => $allActive->where('status', Journal::STATUS_DISETUJUI_FINAL)->count(),
-            'revision' => $allActive->where('status', Journal::STATUS_REVISI_GURU)->count(),
-            'revisions_log' => $revisions->count(),
-            'deleted' => $deletedJournals->count(),
+            'total' => $journalStats['total'],
+            'waiting' => $journalStats['waiting'],
+            'approved' => $journalStats['approved'],
+            'revision' => $journalStats['revision'],
+            'revisions_log' => JournalRevision::query()->where('user_id', $user->id)->count(),
+            'deleted' => Journal::query()->archivedDeleted()->where('user_id', $user->id)->count(),
         ];
 
-        $revisionJournals = $allActive->where('status', Journal::STATUS_REVISI_GURU)->values();
-        $recentJournals = $allActive->take(5);
+        $revisionJournals = $this->journalService->getActiveJournals($user, [
+            'status' => Journal::STATUS_REVISI_GURU,
+        ]);
+        $recentJournals = Journal::query()
+            ->with('activities')
+            ->active()
+            ->where('user_id', $user->id)
+            ->orderByDesc('tanggal')
+            ->orderByDesc('id')
+            ->limit(5)
+            ->get();
 
         return view('siswa.dashboard', [
             'user' => $user,
@@ -81,17 +88,17 @@ class SiswaJournalController extends Controller
         $tabRaw = (string) $request->query('tab', 'aktif');
         $activeTab = in_array($tabRaw, ['aktif', 'revisi', 'terhapus'], true) ? $tabRaw : 'aktif';
 
-        $allActive = $this->journalService->getActiveJournals($user);
-        $activeJournals = $this->journalService->getActiveJournals($user, [
+        $journalStats = $this->journalService->getJournalStats($user);
+        $activeJournals = $this->journalService->paginateActiveJournals($user, [
             'status' => $statusFilter,
-        ]);
-        $revisions = $this->journalService->getRevisions($user);
-        $deletedJournals = $this->journalService->getDeletedJournals($user);
+        ], 15);
+        $revisions = $activeTab === 'revisi' ? $this->journalService->getRevisions($user) : collect();
+        $deletedJournals = $activeTab === 'terhapus' ? $this->journalService->getDeletedJournals($user) : collect();
 
         $counts = [
-            'aktif' => $allActive->count(),
-            'revisi' => $revisions->count(),
-            'terhapus' => $deletedJournals->count(),
+            'aktif' => $journalStats['total'],
+            'revisi' => JournalRevision::query()->where('user_id', $user->id)->count(),
+            'terhapus' => Journal::query()->archivedDeleted()->where('user_id', $user->id)->count(),
         ];
 
         return view('siswa.history', [

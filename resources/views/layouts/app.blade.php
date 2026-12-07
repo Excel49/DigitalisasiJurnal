@@ -13,6 +13,29 @@
       /** @var \App\Models\User $authUser */
       $authUser = auth()->user();
       $avatarUrl = $authUser->profilePhotoUrl();
+
+      $siswaRevisiCount = 0;
+      $guruWaitingCount = 0;
+      $adminUnassignedCount = 0;
+
+      if ($authUser->isSiswa()) {
+          $siswaRevisiCount = \App\Models\Journal::query()
+              ->active()
+              ->where('user_id', $authUser->id)
+              ->where('status', \App\Models\Journal::STATUS_REVISI_GURU)
+              ->count();
+      } elseif ($authUser->isGuru()) {
+          $guruWaitingCount = \App\Models\Journal::query()
+              ->active()
+              ->where('status', \App\Models\Journal::STATUS_MENUNGGU_GURU)
+              ->whereHas('user', fn ($q) => $q->where('role', \App\Models\User::ROLE_SISWA)->where('guru_pembimbing_id', $authUser->id))
+              ->count();
+      } elseif ($authUser->isAdmin()) {
+          $adminUnassignedCount = \App\Models\User::query()
+              ->where('role', \App\Models\User::ROLE_SISWA)
+              ->whereNull('guru_pembimbing_id')
+              ->count();
+      }
     @endphp
 
     <div id="app-shell" class="app-shell">
@@ -74,6 +97,9 @@
                   <line x1="8" y1="17" x2="13" y2="17"></line>
                 </svg>
                 <span>Riwayat Jurnal</span>
+                @if ($siswaRevisiCount > 0)
+                  <span class="nav-notif-badge is-danger" title="{{ $siswaRevisiCount }} jurnal perlu revisi">{{ $siswaRevisiCount }}</span>
+                @endif
               </a>
 
               <a
@@ -89,11 +115,11 @@
               </a>
             </nav>
           @elseif ($authUser->isGuru())
-            <div class="sidebar-section-label">VALIDASI PEMBIMBING</div>
+            <div class="sidebar-section-label">MENU GURU PEMBIMBING</div>
             <nav class="sidebar-nav">
               <a
                 href="{{ route('guru.dashboard') }}"
-                class="sidebar-link {{ request()->routeIs('guru.dashboard') && request('status', 'ALL') === 'ALL' ? 'active' : '' }}"
+                class="sidebar-link {{ request()->routeIs('guru.dashboard') ? 'active' : '' }}"
               >
                 <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                   <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
@@ -101,11 +127,14 @@
                   <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
                   <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
                 </svg>
-                <span>Dashboard &amp; Siswa</span>
+                <span>Validasi Jurnal</span>
+                @if ($guruWaitingCount > 0)
+                  <span class="nav-notif-badge is-warning" title="{{ $guruWaitingCount }} jurnal menunggu validasi">{{ $guruWaitingCount }}</span>
+                @endif
               </a>
 
               <a
-                href="{{ route('guru.dashboard') }}#daftar-siswa-bimbingan"
+                href="{{ route('guru.students.index') }}"
                 class="sidebar-link {{ request()->routeIs('guru.students.*') ? 'active' : '' }}"
               >
                 <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -118,67 +147,24 @@
               </a>
 
               <a
-                href="{{ route('guru.dashboard', ['status' => 'Menunggu_Guru']) }}#daftar-jurnal-siswa"
-                class="sidebar-link {{ request()->routeIs('guru.dashboard') && request('status') === 'Menunggu_Guru' ? 'active' : '' }}"
+                href="{{ route('guru.rekap') }}"
+                class="sidebar-link {{ request()->routeIs('guru.rekap') ? 'active' : '' }}"
               >
-                <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                  <circle cx="12" cy="12" r="9"></circle>
-                  <polyline points="12 7 12 12 15 15"></polyline>
-                </svg>
-                <span>Menunggu Validasi</span>
-              </a>
-
-              <a
-                href="{{ route('guru.dashboard', ['status' => 'Revisi_Guru']) }}#daftar-jurnal-siswa"
-                class="sidebar-link {{ request()->routeIs('guru.dashboard') && request('status') === 'Revisi_Guru' ? 'active' : '' }}"
-              >
-                <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                  <path d="M12 9v4"></path>
-                  <path d="M12 17h.01"></path>
-                  <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
-                </svg>
-                <span>Perlu Revisi</span>
-              </a>
-
-              <a
-                href="{{ route('guru.dashboard', ['status' => 'Disetujui_Final']) }}#daftar-jurnal-siswa"
-                class="sidebar-link {{ request()->routeIs('guru.dashboard') && request('status') === 'Disetujui_Final' ? 'active' : '' }}"
-              >
-                <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                  <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
-                  <polyline points="22 4 12 14.01 9 11.01"></polyline>
-                </svg>
-                <span>Disetujui Final</span>
-              </a>
-            </nav>
-
-            <div class="sidebar-section-label">UNDUH REKAP KESELURUHAN</div>
-            <nav class="sidebar-nav">
-              <a href="{{ route('guru.export.pdf') }}" class="sidebar-link">
                 <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                   <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
                   <polyline points="14 2 14 8 20 8"></polyline>
                   <path d="M12 18v-6"></path>
                   <polyline points="9 15 12 18 15 15"></polyline>
                 </svg>
-                <span>Rekap PDF Keseluruhan</span>
-              </a>
-              <a href="{{ route('guru.export.excel') }}" class="sidebar-link">
-                <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                  <rect x="3" y="3" width="18" height="18" rx="2"></rect>
-                  <path d="M3 9h18"></path>
-                  <path d="M3 15h18"></path>
-                  <path d="M9 3v18"></path>
-                </svg>
-                <span>Rekap Excel Keseluruhan</span>
+                <span>Rekap Laporan</span>
               </a>
             </nav>
           @elseif ($authUser->isAdmin())
-            <div class="sidebar-section-label">AUDIT ADMINISTRATOR</div>
+            <div class="sidebar-section-label">MENU ADMINISTRATOR / HUBIN</div>
             <nav class="sidebar-nav">
               <a
-                href="{{ route('admin.dashboard', ['tab' => 'aktif']) }}"
-                class="sidebar-link {{ request()->routeIs('admin.dashboard') && request('tab', 'aktif') === 'aktif' ? 'active' : '' }}"
+                href="{{ route('admin.dashboard') }}"
+                class="sidebar-link {{ request()->routeIs('admin.dashboard') ? 'active' : '' }}"
               >
                 <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                   <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
@@ -186,31 +172,36 @@
                   <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
                   <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
                 </svg>
-                <span>Semua Jurnal Aktif</span>
+                <span>Audit Jurnal</span>
               </a>
 
               <a
-                href="{{ route('admin.dashboard', ['tab' => 'revisi']) }}"
-                class="sidebar-link {{ request()->routeIs('admin.dashboard') && request('tab') === 'revisi' ? 'active' : '' }}"
+                href="{{ route('admin.users.index') }}"
+                class="sidebar-link {{ request()->routeIs('admin.users.*') ? 'active' : '' }}"
               >
                 <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                  <polyline points="1 4 1 10 7 10"></polyline>
-                  <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
+                  <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                  <circle cx="9" cy="7" r="4"></circle>
+                  <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                  <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
                 </svg>
-                <span>Log Riwayat Revisi</span>
+                <span>Kelola Pengguna</span>
+                @if ($adminUnassignedCount > 0)
+                  <span class="nav-notif-badge is-warning" title="{{ $adminUnassignedCount }} siswa belum memiliki guru pembimbing">{{ $adminUnassignedCount }}</span>
+                @endif
               </a>
 
               <a
-                href="{{ route('admin.dashboard', ['tab' => 'terhapus']) }}"
-                class="sidebar-link {{ request()->routeIs('admin.dashboard') && request('tab') === 'terhapus' ? 'active' : '' }}"
+                href="{{ route('admin.rekap') }}"
+                class="sidebar-link {{ request()->routeIs('admin.rekap') ? 'active' : '' }}"
               >
                 <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                  <polyline points="3 6 5 6 21 6"></polyline>
-                  <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
-                  <path d="M10 11v6"></path>
-                  <path d="M14 11v6"></path>
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                  <polyline points="14 2 14 8 20 8"></polyline>
+                  <path d="M12 18v-6"></path>
+                  <polyline points="9 15 12 18 15 15"></polyline>
                 </svg>
-                <span>Arsip Terhapus</span>
+                <span>Rekap Laporan</span>
               </a>
             </nav>
           @endif
@@ -378,53 +369,56 @@
             <span>Riwayat</span>
           </a>
         @elseif ($authUser->isGuru())
-          <a href="{{ route('guru.dashboard') }}" class="mobile-nav-item {{ request()->routeIs('guru.dashboard') && request('status', 'ALL') === 'ALL' ? 'active' : '' }}">
+          <a href="{{ route('guru.dashboard') }}" class="mobile-nav-item {{ request()->routeIs('guru.dashboard') ? 'active' : '' }}">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
               <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
               <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
               <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
             </svg>
-            <span>Semua</span>
+            <span>Validasi</span>
           </a>
-          <a href="{{ route('guru.dashboard', ['status' => 'Menunggu_Guru']) }}" class="mobile-nav-item {{ request()->routeIs('guru.dashboard') && request('status') === 'Menunggu_Guru' ? 'active' : '' }}">
+          <a href="{{ route('guru.students.index') }}" class="mobile-nav-item {{ request()->routeIs('guru.students.*') ? 'active' : '' }}">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <circle cx="12" cy="12" r="9"></circle>
-              <polyline points="12 7 12 12 15 15"></polyline>
+              <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+              <circle cx="9" cy="7" r="4"></circle>
+              <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+              <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
             </svg>
-            <span>Menunggu</span>
+            <span>Siswa</span>
           </a>
-          <a href="{{ route('guru.dashboard', ['status' => 'Revisi_Guru']) }}" class="mobile-nav-item {{ request()->routeIs('guru.dashboard') && request('status') === 'Revisi_Guru' ? 'active' : '' }}">
+          <a href="{{ route('guru.rekap') }}" class="mobile-nav-item {{ request()->routeIs('guru.rekap') ? 'active' : '' }}">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <path d="M12 9v4"></path>
-              <path d="M12 17h.01"></path>
-              <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+              <polyline points="14 2 14 8 20 8"></polyline>
+              <path d="M12 18v-6"></path>
+              <polyline points="9 15 12 18 15 15"></polyline>
             </svg>
-            <span>Revisi</span>
+            <span>Rekap</span>
           </a>
         @elseif ($authUser->isAdmin())
-          <a href="{{ route('admin.dashboard', ['tab' => 'aktif']) }}" class="mobile-nav-item {{ request()->routeIs('admin.dashboard') && request('tab', 'aktif') === 'aktif' ? 'active' : '' }}">
+          <a href="{{ route('admin.dashboard') }}" class="mobile-nav-item {{ request()->routeIs('admin.dashboard') ? 'active' : '' }}">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
               <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
               <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
               <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
             </svg>
-            <span>Aktif</span>
+            <span>Audit</span>
           </a>
-          <a href="{{ route('admin.dashboard', ['tab' => 'revisi']) }}" class="mobile-nav-item {{ request()->routeIs('admin.dashboard') && request('tab') === 'revisi' ? 'active' : '' }}">
+          <a href="{{ route('admin.users.index') }}" class="mobile-nav-item {{ request()->routeIs('admin.users.*') ? 'active' : '' }}">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <polyline points="1 4 1 10 7 10"></polyline>
-              <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
+              <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+              <circle cx="9" cy="7" r="4"></circle>
             </svg>
-            <span>Revisi</span>
+            <span>Pengguna</span>
           </a>
-          <a href="{{ route('admin.dashboard', ['tab' => 'terhapus']) }}" class="mobile-nav-item {{ request()->routeIs('admin.dashboard') && request('tab') === 'terhapus' ? 'active' : '' }}">
+          <a href="{{ route('admin.rekap') }}" class="mobile-nav-item {{ request()->routeIs('admin.rekap') ? 'active' : '' }}">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <polyline points="3 6 5 6 21 6"></polyline>
-              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+              <polyline points="14 2 14 8 20 8"></polyline>
             </svg>
-            <span>Arsip</span>
+            <span>Rekap</span>
           </a>
         @endif
 

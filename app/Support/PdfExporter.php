@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\Journal;
 use App\Models\User;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Storage;
 
 class PdfExporter
 {
@@ -119,13 +120,19 @@ class PdfExporter
                 $statusCell .= "\nCatatan: {$j->guru_note}";
             }
 
+            $sigKey = $this->prepareSignatureImage($j);
+            $pemdisCell = [
+                'text' => $j->pemdis_name . "\n" . ($j->signed_at ? $j->signed_at->format('d/m/y H:i') : '-'),
+                'image' => $sigKey,
+            ];
+
             $journalRows[] = [
                 (string) ($idx + 1),
                 $j->tanggal->format('d/m/Y') . "\n" . $j->jam_mulai . '-' . $j->jam_selesai . "\n(" . $acts->count() . ' keg, ' . $j->total_photos_count . ' foto)',
                 $j->nama_siswa . "\nNIS: " . $j->nomor_induk . "\n" . $j->kelas,
                 $j->perusahaan,
                 !empty($lines) ? implode("\n", $lines) : $j->uraian,
-                $j->pemdis_name . "\n" . ($j->signed_at ? $j->signed_at->format('d/m/y H:i') : '-'),
+                $pemdisCell,
                 $statusCell,
             ];
         }
@@ -197,13 +204,19 @@ class PdfExporter
                 $valText .= "\nCatatan: {$j->guru_note}";
             }
 
+            $sigKey = $this->prepareSignatureImage($j);
+            $pemdisCell = [
+                'text' => $j->pemdis_name . "\nTTD: " . ($j->signed_at ? $j->signed_at->format('d/m/y H:i') : '-'),
+                'image' => $sigKey,
+            ];
+
             $rows[] = [
                 (string) ($idx + 1),
                 $j->formatted_hari_tanggal,
                 "{$j->jam_mulai} - {$j->jam_selesai}\n({$acts->count()} keg)",
                 !empty($lines) ? implode("\n\n", $lines) : $j->uraian,
                 $j->total_photos_count . ' Foto',
-                $j->pemdis_name . "\nTTD: " . ($j->signed_at ? $j->signed_at->format('d/m/y H:i') : '-'),
+                $pemdisCell,
                 $valText,
             ];
         }
@@ -273,6 +286,101 @@ class PdfExporter
                 'h' => 120,
             ];
         }
+    }
+
+    private function prepareSignatureImage(Journal $journal): ?string
+    {
+        if (!function_exists('imagecreatetruecolor') || !function_exists('imagejpeg')) {
+            return null;
+        }
+
+        $key = 'ImSig' . $journal->id;
+        if (isset($this->images[$key])) {
+            return $key;
+        }
+
+        $raw = trim((string) $journal->signature_data);
+        if ($raw === '') {
+            return null;
+        }
+
+        $src = false;
+        if (str_starts_with($raw, 'data:image/png;base64,') || str_starts_with($raw, 'data:image/jpeg;base64,')) {
+            $commaPos = strpos($raw, ',');
+            $bin = $commaPos !== false ? base64_decode(substr($raw, $commaPos + 1), true) : false;
+            if ($bin !== false && $bin !== '' && function_exists('imagecreatefromstring')) {
+                $src = @imagecreatefromstring($bin);
+            }
+        } elseif (!str_starts_with($raw, 'data:image/') && Storage::disk('public')->exists($raw)) {
+            $bin = Storage::disk('public')->get($raw);
+            if ($bin && function_exists('imagecreatefromstring')) {
+                $src = @imagecreatefromstring($bin);
+            }
+        } elseif (str_starts_with($raw, 'data:image/svg+xml;base64,')) {
+            // Render simple SVG stroke signature onto GD canvas for seeded demo data
+            $svgXml = (string) base64_decode(substr($raw, strlen('data:image/svg+xml;base64,')), true);
+            $canvas = imagecreatetruecolor(180, 76);
+            $white = imagecolorallocate($canvas, 255, 255, 255);
+            $border = imagecolorallocate($canvas, 203, 213, 225);
+            $ink = imagecolorallocate($canvas, 15, 23, 42);
+            imagefilledrectangle($canvas, 0, 0, 179, 75, $white);
+            imagerectangle($canvas, 0, 0, 179, 75, $border);
+            imagesetthickness($canvas, 2);
+
+            if (preg_match_all('/(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)/', $svgXml, $pts, PREG_SET_ORDER) && count($pts) >= 2) {
+                $prevX = (int) round(((float) $pts[0][1]) * 0.44);
+                $prevY = (int) round(((float) $pts[0][2]) * 0.42);
+                foreach (array_slice($pts, 1) as $pt) {
+                    $nx = max(4, min(175, (int) round(((float) $pt[1]) * 0.44)));
+                    $ny = max(4, min(71, (int) round(((float) $pt[2]) * 0.42)));
+                    imageline($canvas, $prevX, $prevY, $nx, $ny, $ink);
+                    $prevX = $nx;
+                    $prevY = $ny;
+                }
+            }
+
+            ob_start();
+            imagejpeg($canvas, null, 88);
+            $jpeg = (string) ob_get_clean();
+            imagedestroy($canvas);
+
+            if ($jpeg !== '') {
+                $this->images[$key] = ['data' => $jpeg, 'w' => 180, 'h' => 76];
+
+                return $key;
+            }
+
+            return null;
+        }
+
+        if ($src === false) {
+            return null;
+        }
+
+        $sw = imagesx($src);
+        $sh = imagesy($src);
+        $canvas = imagecreatetruecolor(180, 76);
+        $white = imagecolorallocate($canvas, 255, 255, 255);
+        $border = imagecolorallocate($canvas, 203, 213, 225);
+        imagefilledrectangle($canvas, 0, 0, 179, 75, $white);
+        imagealphablending($canvas, true);
+        imagecopyresampled($canvas, $src, 4, 4, 0, 0, 172, 68, $sw, $sh);
+        imagerectangle($canvas, 0, 0, 179, 75, $border);
+
+        ob_start();
+        imagejpeg($canvas, null, 88);
+        $jpeg = (string) ob_get_clean();
+
+        imagedestroy($src);
+        imagedestroy($canvas);
+
+        if ($jpeg === '') {
+            return null;
+        }
+
+        $this->images[$key] = ['data' => $jpeg, 'w' => 180, 'h' => 76];
+
+        return $key;
     }
 
     private function drawLetterhead(string $docTitle): void
@@ -345,7 +453,7 @@ class PdfExporter
 
     /**
      * @param array<int, array{label: string, width: float, align: string}> $columns
-     * @param array<int, array<int, string>> $rows
+     * @param array<int, array<int, string|array{text: string, image: string|null}>> $rows
      */
     private function drawTable(array $columns, array $rows, string $emptyText): void
     {
@@ -353,6 +461,8 @@ class PdfExporter
         $lineH = 10.5;
         $padX = 4.5;
         $padY = 4.5;
+        $sigThumbH = 26.0;
+        $sigThumbW = 62.0;
 
         $this->drawTableHeaderRow($columns);
 
@@ -375,18 +485,30 @@ class PdfExporter
 
         foreach ($rows as $rIdx => $rowCells) {
             $wrappedPerCol = [];
-            $maxLines = 1;
+            $cellImages = [];
+            $maxCellH = $lineH + (2 * $padY);
 
             foreach ($columns as $cIdx => $col) {
-                $cellText = (string) ($rowCells[$cIdx] ?? '');
+                $rawCell = $rowCells[$cIdx] ?? '';
+                if (is_array($rawCell)) {
+                    $cellText = (string) ($rawCell['text'] ?? '');
+                    $imgKey = $rawCell['image'] ?? null;
+                } else {
+                    $cellText = (string) $rawCell;
+                    $imgKey = null;
+                }
+
                 $lines = $this->wrapText($cellText, $col['width'] - (2 * $padX), $fontSize);
                 $wrappedPerCol[$cIdx] = $lines;
-                if (count($lines) > $maxLines) {
-                    $maxLines = count($lines);
+                $cellImages[$cIdx] = ($imgKey && isset($this->images[$imgKey])) ? $imgKey : null;
+
+                $neededH = (count($lines) * $lineH) + (2 * $padY) + ($cellImages[$cIdx] ? ($sigThumbH + 4.0) : 0.0);
+                if ($neededH > $maxCellH) {
+                    $maxCellH = $neededH;
                 }
             }
 
-            $rowH = ($maxLines * $lineH) + (2 * $padY);
+            $rowH = $maxCellH;
 
             if ($this->cursorY - $rowH < self::MARGIN_BOTTOM) {
                 $this->addPage();
@@ -405,9 +527,19 @@ class PdfExporter
                 }
                 $this->appendCmd(sprintf('0.78 0.82 0.87 RG 0.5 w %.2f %.2f %.2f %.2f re S', $curX, $bottomY, $w, $rowH));
 
+                $textStartTop = $topY - $padY;
+                $imgKey = $cellImages[$cIdx];
+                if ($imgKey !== null) {
+                    $drawW = min($sigThumbW, $w - (2 * $padX));
+                    $imgX = $curX + $padX;
+                    $imgY = $topY - $padY - $sigThumbH;
+                    $this->appendCmd(sprintf('q %.2f 0 0 %.2f %.2f %.2f cm /%s Do Q', $drawW, $sigThumbH, $imgX, $imgY, $imgKey));
+                    $textStartTop -= ($sigThumbH + 3.5);
+                }
+
                 $lines = $wrappedPerCol[$cIdx];
                 foreach ($lines as $lIdx => $ln) {
-                    $textY = $topY - $padY - 7.5 - ($lIdx * $lineH);
+                    $textY = $textStartTop - 7.5 - ($lIdx * $lineH);
                     if ($col['align'] === 'center') {
                         $this->drawCenteredText($curX + ($w / 2.0), $textY, $ln, 'F1', $fontSize, [0.06, 0.09, 0.16]);
                     } else {
