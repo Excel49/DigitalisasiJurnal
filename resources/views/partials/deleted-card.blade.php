@@ -7,7 +7,7 @@
   <div class="journal-top">
     <div>
       <div class="journal-meta-title">
-        {{ $journal->nama_siswa }} ({{ $journal->nomor_induk }}) &mdash; {{ $journal->tanggal->format('d/m/Y') }}
+        {{ $journal->nama_siswa }} ({{ $journal->nomor_induk }}), {{ $journal->tanggal->format('d/m/Y') }}
       </div>
       <div class="journal-meta-sub">
         Dihapus pada {{ $journal->deleted_at ? $journal->deleted_at->format('d/m/Y H:i') : '-' }}
@@ -17,7 +17,7 @@
       <span class="badge badge-info">{{ $activities->count() }} Kegiatan &bull; {{ $journal->total_photos_count }} Foto</span>
       <span class="badge badge-revision">DIHAPUS (SOFT-DELETE)</span>
       @if (!empty($showDetailLink))
-        <a href="{{ route('siswa.journals.show', $journal) }}" class="btn btn-outline btn-sm">Detail &rarr;</a>
+        <a href="{{ route('siswa.journals.show', $journal) }}" class="btn btn-outline btn-sm">Detail</a>
       @endif
     </div>
   </div>
@@ -58,11 +58,14 @@
                     class="gallery-photo-img"
                     src="{{ $p['url'] }}"
                     alt="Foto #{{ $pIdx + 1 }} Kegiatan #{{ $act->urutan }}"
+                    width="150"
+                    height="100"
+                    loading="lazy"
                     data-modal-type="zoom-photo"
                     data-src="{{ $p['url'] }}"
                     data-download-url="{{ $p['download_url'] }}"
                     data-download-name="{{ $dlFilename }}"
-                    data-caption="Foto Arsip — Kegiatan #{{ $act->urutan }} Foto #{{ $pIdx + 1 }} ({{ $journal->tanggal->format('d/m/Y') }})"
+                    data-caption="Foto Arsip: Kegiatan #{{ $act->urutan }} Foto #{{ $pIdx + 1 }} ({{ $journal->tanggal->format('d/m/Y') }})"
                   >
                   <div class="gallery-photo-bar">
                     <span class="gallery-photo-label">Foto #{{ $pIdx + 1 }}</span>
@@ -87,6 +90,9 @@
         class="sig-thumb"
         src="{{ $journal->signature_url }}"
         alt="TTD Pemdis {{ $journal->pemdis_name }}"
+        width="180"
+        height="81"
+        loading="lazy"
         data-modal-type="zoom-sig"
         data-src="{{ $journal->signature_url }}"
         data-pemdis="{{ $journal->pemdis_name }}"

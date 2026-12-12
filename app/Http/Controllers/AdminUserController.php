@@ -105,6 +105,9 @@ class AdminUserController extends Controller
             ],
             'email' => ['nullable', 'email', 'max:255', 'unique:users,email'],
             'no_telepon' => ['nullable', 'string', 'max:30'],
+            'pkl_latitude' => ['nullable', 'numeric', 'between:-90,90'],
+            'pkl_longitude' => ['nullable', 'numeric', 'between:-180,180'],
+            'pkl_radius_meters' => ['nullable', 'integer', 'min:20', 'max:5000'],
             'password' => ['required', 'string', 'min:6', 'max:100'],
             'is_active' => ['nullable', 'boolean'],
         ], [
@@ -120,6 +123,13 @@ class AdminUserController extends Controller
 
         $role = $validated['role'];
         $guruId = $role === User::ROLE_SISWA ? ($validated['guru_pembimbing_id'] ?? null) : null;
+        $pklLat = ($role === User::ROLE_SISWA && isset($validated['pkl_latitude']) && $validated['pkl_latitude'] !== '')
+            ? round((float) $validated['pkl_latitude'], 7)
+            : null;
+        $pklLng = ($role === User::ROLE_SISWA && isset($validated['pkl_longitude']) && $validated['pkl_longitude'] !== '')
+            ? round((float) $validated['pkl_longitude'], 7)
+            : null;
+        $pklRadius = (int) ($validated['pkl_radius_meters'] ?? 150) ?: 150;
 
         User::create([
             'kode_user' => $this->generateNextKodeUser(),
@@ -130,6 +140,10 @@ class AdminUserController extends Controller
             'guru_pembimbing_id' => $guruId ? (int) $guruId : null,
             'kelas' => trim($validated['kelas']),
             'perusahaan' => trim((string) ($validated['perusahaan'] ?? '')) ?: null,
+            'pkl_latitude' => $pklLat,
+            'pkl_longitude' => $pklLng,
+            'pkl_radius_meters' => $pklRadius,
+            'pkl_location_locked_at' => ($pklLat !== null && $pklLng !== null) ? now() : null,
             'email' => trim((string) ($validated['email'] ?? '')) ?: null,
             'no_telepon' => trim((string) ($validated['no_telepon'] ?? '')) ?: null,
             'password' => $validated['password'],
@@ -177,6 +191,10 @@ class AdminUserController extends Controller
                 Rule::unique('users', 'email')->ignore($managedUser->id),
             ],
             'no_telepon' => ['nullable', 'string', 'max:30'],
+            'pkl_latitude' => ['nullable', 'numeric', 'between:-90,90'],
+            'pkl_longitude' => ['nullable', 'numeric', 'between:-180,180'],
+            'pkl_radius_meters' => ['nullable', 'integer', 'min:20', 'max:5000'],
+            'unlock_pkl_location' => ['nullable', 'boolean'],
             'is_active' => ['nullable', 'boolean'],
         ], [
             'nomor_induk.required' => 'NIS / NIP / ID Pengguna wajib diisi.',
@@ -193,6 +211,21 @@ class AdminUserController extends Controller
         $newRole = $isSelf ? User::ROLE_ADMIN : $validated['role'];
         $guruId = $newRole === User::ROLE_SISWA ? ($validated['guru_pembimbing_id'] ?? null) : null;
 
+        $pklLat = ($newRole === User::ROLE_SISWA && isset($validated['pkl_latitude']) && $validated['pkl_latitude'] !== '')
+            ? round((float) $validated['pkl_latitude'], 7)
+            : null;
+        $pklLng = ($newRole === User::ROLE_SISWA && isset($validated['pkl_longitude']) && $validated['pkl_longitude'] !== '')
+            ? round((float) $validated['pkl_longitude'], 7)
+            : null;
+        $pklRadius = (int) ($validated['pkl_radius_meters'] ?? ($managedUser->pkl_radius_meters ?: 150)) ?: 150;
+
+        $lockedAt = $managedUser->pkl_location_locked_at;
+        if ($request->boolean('unlock_pkl_location') || $pklLat === null || $pklLng === null) {
+            $lockedAt = null;
+        } elseif ($lockedAt === null && $pklLat !== null && $pklLng !== null) {
+            $lockedAt = now();
+        }
+
         $managedUser->update([
             'nomor_induk' => trim($validated['nomor_induk']),
             'nama' => trim($validated['nama']),
@@ -201,6 +234,10 @@ class AdminUserController extends Controller
             'guru_pembimbing_id' => $guruId ? (int) $guruId : null,
             'kelas' => trim($validated['kelas']),
             'perusahaan' => trim((string) ($validated['perusahaan'] ?? '')) ?: null,
+            'pkl_latitude' => $pklLat,
+            'pkl_longitude' => $pklLng,
+            'pkl_radius_meters' => $pklRadius,
+            'pkl_location_locked_at' => $lockedAt,
             'email' => trim((string) ($validated['email'] ?? '')) ?: null,
             'no_telepon' => trim((string) ($validated['no_telepon'] ?? '')) ?: null,
         ]);

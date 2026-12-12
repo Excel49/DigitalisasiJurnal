@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Detail Jurnal ' . $journal->tanggal->format('d/m/Y') . ' — Portal Jurnal PKL SMK PI')
+@section('title', 'Detail Jurnal ' . $journal->tanggal->format('d/m/Y') . ' | Portal Jurnal PKL SMK PI')
 @section('breadcrumb', 'Detail Jurnal Harian')
 
 @section('content')
@@ -30,6 +30,14 @@
       <span class="badge badge-revision">ARSIP TERHAPUS</span>
     @else
       <span class="badge {{ $badgeClass }}">{{ $journal->status_label }}</span>
+      <a href="{{ route('siswa.journals.print', ['journal_id' => $journal->id]) }}" class="btn btn-outline btn-sm">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <polyline points="6 9 6 2 18 2 18 9"></polyline>
+          <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+          <rect x="6" y="14" width="12" height="8"></rect>
+        </svg>
+        <span>Cetak Jurnal Ini</span>
+      </a>
     @endif
 
     @if ($journal->isEditableBySiswa())
@@ -114,12 +122,15 @@
                     <img
                       src="{{ $p['url'] }}"
                       alt="Foto #{{ $pIdx + 1 }} Kegiatan #{{ $act->urutan }}"
+                      width="180"
+                      height="120"
+                      loading="lazy"
                       class="gallery-photo-img"
                       data-modal-type="zoom-photo"
                       data-src="{{ $p['url'] }}"
                       data-download-url="{{ $p['download_url'] }}"
                       data-download-name="{{ $dlFilename }}"
-                      data-caption="Kegiatan #{{ $act->urutan }} — Foto #{{ $pIdx + 1 }} ({{ $journal->tanggal->format('d/m/Y') }})"
+                      data-caption="Kegiatan #{{ $act->urutan }}, Foto #{{ $pIdx + 1 }} ({{ $journal->tanggal->format('d/m/Y') }})"
                     >
                     <div class="gallery-photo-bar">
                       <span class="gallery-photo-label">Foto #{{ $pIdx + 1 }}</span>
@@ -192,6 +203,9 @@
           class="sig-thumb"
           src="{{ $journal->signature_url }}"
           alt="TTD Pemdis {{ $journal->pemdis_name }}"
+          width="200"
+          height="90"
+          loading="lazy"
           data-modal-type="zoom-sig"
           data-src="{{ $journal->signature_url }}"
           data-pemdis="{{ $journal->pemdis_name }}"

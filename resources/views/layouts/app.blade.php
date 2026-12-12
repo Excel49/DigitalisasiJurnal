@@ -3,8 +3,18 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>@yield('title', 'Portal Jurnal PKL — SMK Prakarya Internasional Bandung')</title>
+  <title>@yield('title', 'Portal Jurnal PKL | SMK Prakarya Internasional Bandung')</title>
   <link rel="icon" type="image/png" href="{{ asset('images/logo-smkpi.png') }}">
+  <script>
+    (function () {
+      try {
+        var saved = window.localStorage.getItem('smkpi_theme');
+        if (saved === 'dark' || saved === 'light') {
+          document.documentElement.setAttribute('data-theme', saved);
+        }
+      } catch (_e) {}
+    })();
+  </script>
   <link rel="stylesheet" href="{{ asset('css/portal.css') }}?v={{ @filemtime(public_path('css/portal.css')) ?: 1 }}">
 </head>
 <body>
@@ -46,7 +56,7 @@
         <div class="sidebar-brand-bar">
           <a href="{{ route('home') }}" class="brand">
             <div class="brand-badge">
-              <img src="{{ asset('images/logo-smkpi.png') }}" alt="Logo SMK Prakarya Internasional Bandung">
+              <img src="{{ asset('images/logo-smkpi.png') }}" alt="Logo SMK Prakarya Internasional Bandung" width="38" height="38" fetchpriority="high">
             </div>
             <div class="brand-text">
               <span class="brand-title">Jurnal PKL</span>
@@ -73,6 +83,17 @@
                   <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
                 </svg>
                 <span>Dashboard</span>
+              </a>
+
+              <a
+                href="{{ route('siswa.attendance.index') }}"
+                class="sidebar-link {{ request()->routeIs('siswa.attendance.*') ? 'active' : '' }}"
+              >
+                <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+                  <circle cx="12" cy="10" r="3"></circle>
+                </svg>
+                <span>Absensi PKL</span>
               </a>
 
               <a
@@ -248,29 +269,43 @@
             </div>
           </div>
 
-          <!-- PROFIL DI KANAN ATAS -->
-          <div class="topbar-profile-wrap">
+          <!-- SAKELAR TEMA & PROFIL DI KANAN ATAS -->
+          <div class="topbar-right-actions">
             <button
               type="button"
-              id="profile-menu-btn"
-              class="profile-trigger"
-              aria-haspopup="true"
-              aria-expanded="false"
-              aria-controls="profile-dropdown"
+              class="theme-toggle-btn"
+              data-theme-toggle
+              aria-pressed="false"
+              aria-label="Ganti mode tampilan terang atau gelap"
             >
-              <div class="profile-trigger-meta">
-                <span class="profile-trigger-name">{{ $authUser->nama }}</span>
-                <span class="profile-trigger-role">{{ $authUser->roleLabel() }} &bull; {{ $authUser->kelas }}</span>
-              </div>
-
-              <div class="avatar-circle">
-                @if ($avatarUrl)
-                  <img src="{{ $avatarUrl }}" alt="Foto profil {{ $authUser->nama }}">
-                @else
-                  <span>{{ $authUser->initials() }}</span>
-                @endif
-              </div>
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+              </svg>
+              <span data-theme-label class="hide-on-mobile">Mode Gelap</span>
             </button>
+
+            <div class="topbar-profile-wrap">
+              <button
+                type="button"
+                id="profile-menu-btn"
+                class="profile-trigger"
+                aria-haspopup="true"
+                aria-expanded="false"
+                aria-controls="profile-dropdown"
+              >
+                <div class="profile-trigger-meta">
+                  <span class="profile-trigger-name">{{ $authUser->nama }}</span>
+                  <span class="profile-trigger-role">{{ $authUser->roleLabel() }} &bull; {{ $authUser->kelas }}</span>
+                </div>
+
+                <div class="avatar-circle">
+                  @if ($avatarUrl)
+                    <img src="{{ $avatarUrl }}" alt="Foto profil {{ $authUser->nama }}" width="38" height="38">
+                  @else
+                    <span>{{ $authUser->initials() }}</span>
+                  @endif
+                </div>
+              </button>
 
             <div id="profile-dropdown" class="profile-dropdown hidden" role="menu">
               <div class="profile-dropdown-header">
@@ -302,6 +337,7 @@
                     <span>Keluar Sistem</span>
                   </button>
                 </form>
+              </div>
               </div>
             </div>
           </div>
@@ -335,7 +371,7 @@
         </main>
 
         <footer class="app-footer no-print">
-          <span>&copy; {{ date('Y') }} <strong>Portal Jurnal PKL &mdash; SMK Prakarya Internasional Bandung</strong>. Seluruh hak cipta dilindungi.</span>
+          <span>&copy; {{ date('Y') }} <strong>Portal Jurnal PKL, SMK Prakarya Internasional Bandung</strong>. Seluruh hak cipta dilindungi.</span>
         </footer>
       </div>
 
@@ -350,6 +386,13 @@
               <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
             </svg>
             <span>Dashboard</span>
+          </a>
+          <a href="{{ route('siswa.attendance.index') }}" class="mobile-nav-item {{ request()->routeIs('siswa.attendance.*') ? 'active' : '' }}">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+              <circle cx="12" cy="10" r="3"></circle>
+            </svg>
+            <span>Absensi</span>
           </a>
           <a href="{{ route('siswa.journals.create') }}" class="mobile-nav-item {{ request()->routeIs('siswa.journals.create') ? 'active' : '' }}">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -450,7 +493,9 @@
               <textarea id="modal-note-input" name="reason" rows="3"></textarea>
             </div>
             <div id="modal-sig-wrap" class="hidden">
-              <img id="modal-sig-img" class="modal-sig-preview" src="" alt="Pratinjau Tanda Tangan Pemdis">
+              <div id="modal-img-loading" class="modal-img-feedback hidden" role="status">Memuat pratinjau gambar...</div>
+              <div id="modal-img-error" class="alert alert-error hidden" role="alert">Gambar gagal dimuat. Periksa koneksi jaringan Anda lalu coba kembali.</div>
+              <img id="modal-sig-img" class="modal-sig-preview" src="" alt="Pratinjau Tanda Tangan Pemdis" width="400" height="240">
             </div>
           </div>
           <div id="modal-footer" class="modal-footer">
@@ -496,6 +541,6 @@
     </main>
   @endauth
 
-  <script src="{{ asset('js/portal.js') }}?v={{ @filemtime(public_path('js/portal.js')) ?: 1 }}"></script>
+  <script src="{{ asset('js/portal.js') }}?v={{ @filemtime(public_path('js/portal.js')) ?: 1 }}" defer></script>
 </body>
 </html>

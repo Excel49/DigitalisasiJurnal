@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Dashboard Audit Admin — Portal Jurnal PKL SMK PI')
+@section('title', 'Dashboard Audit Admin | Portal Jurnal PKL SMK PI')
 @section('breadcrumb', 'Audit Administrator')
 
 @section('content')
@@ -13,15 +13,40 @@
 
 <div class="stats-grid">
   <div class="stat-card">
-    <div class="stat-label">Jurnal Aktif</div>
+    <div class="stat-card-top">
+      <div class="stat-label">Jurnal Aktif</div>
+      <div class="stat-icon-box" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+          <polyline points="14 2 14 8 20 8"></polyline>
+        </svg>
+      </div>
+    </div>
     <div class="stat-value text-primary">{{ $stats['active'] }}</div>
   </div>
   <div class="stat-card">
-    <div class="stat-label">Total Log Audit Revisi</div>
+    <div class="stat-card-top">
+      <div class="stat-label">Total Log Audit Revisi</div>
+      <div class="stat-icon-box is-status-warning" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+          <polyline points="23 4 23 10 17 10"></polyline>
+          <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+        </svg>
+      </div>
+    </div>
     <div class="stat-value text-warning">{{ $stats['revisions'] }}</div>
   </div>
   <div class="stat-card">
-    <div class="stat-label">Arsip Terhapus (Soft-Delete)</div>
+    <div class="stat-card-top">
+      <div class="stat-label">Arsip Terhapus (Soft-Delete)</div>
+      <div class="stat-icon-box is-status-danger" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+          <polyline points="21 8 21 21 3 21 3 8"></polyline>
+          <rect x="1" y="3" width="22" height="5"></rect>
+          <line x1="10" y1="12" x2="14" y2="12"></line>
+        </svg>
+      </div>
+    </div>
     <div class="stat-value text-danger">{{ $stats['deleted'] }}</div>
   </div>
 </div>

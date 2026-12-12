@@ -14,7 +14,7 @@
   <div class="journal-top">
     <div>
       <div class="journal-meta-title">
-        {{ $revision->nama_siswa }} ({{ $revision->nomor_induk }}) &mdash; Jurnal #{{ $revision->journal_id }}
+        {{ $revision->nama_siswa }} ({{ $revision->nomor_induk }}), Jurnal #{{ $revision->journal_id }}
       </div>
       <div class="journal-meta-sub">
         Riwayat Perubahan #{{ $revision->version_number }} &bull; Direkam pada {{ $revision->changed_at->format('d/m/Y H:i') }}
@@ -76,11 +76,14 @@
                         class="gallery-photo-img"
                         src="{{ $pUrl }}"
                         alt="Foto Lama Kegiatan"
+                        width="150"
+                        height="100"
+                        loading="lazy"
                         data-modal-type="zoom-photo"
                         data-src="{{ $pUrl }}"
                         data-download-url="{{ $dlUrl }}"
                         data-download-name="{{ $dlName }}"
-                        data-caption="Foto Riwayat #{{ $revision->version_number }} — Kegiatan #{{ $urutanNum }} Foto #{{ $pIdx + 1 }}"
+                        data-caption="Foto Riwayat #{{ $revision->version_number }}: Kegiatan #{{ $urutanNum }} Foto #{{ $pIdx + 1 }}"
                       >
                       <div class="gallery-photo-bar">
                         <span class="gallery-photo-label">Foto #{{ $pIdx + 1 }}</span>
@@ -114,6 +117,9 @@
           class="sig-thumb"
           src="{{ $snapSigUrl }}"
           alt="TTD Pemdis Lama"
+          width="180"
+          height="81"
+          loading="lazy"
           data-modal-type="zoom-sig"
           data-src="{{ $snapSigUrl }}"
           data-pemdis="{{ $snap['pemdis_name'] ?? '-' }}"

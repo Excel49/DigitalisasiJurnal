@@ -4,7 +4,7 @@
   $isEdit = $managedUser !== null;
 @endphp
 
-@section('title', ($isEdit ? 'Edit Pengguna: ' . $managedUser->nama : 'Tambah Pengguna Baru') . ' — Portal Jurnal PKL SMK PI')
+@section('title', ($isEdit ? 'Edit Pengguna: ' . $managedUser->nama : 'Tambah Pengguna Baru') . ' | Portal Jurnal PKL SMK PI')
 @section('breadcrumb', $isEdit ? 'Edit Pengguna' : 'Tambah Pengguna')
 
 @section('content')
@@ -160,6 +160,54 @@
         </label>
       </div>
     </div>
+
+    <hr class="section-divider">
+
+    <h3 style="margin: 0 0 0.65rem; font-size: 1rem;">Pengaturan Titik Koordinat Lokasi PKL &amp; Radius Absensi (Khusus Siswa PKL)</h3>
+    <div class="form-grid-3">
+      <div class="form-group">
+        <label for="f-pkl-lat">Latitude Tempat PKL (Opsional)</label>
+        <input
+          type="text"
+          id="f-pkl-lat"
+          name="pkl_latitude"
+          value="{{ old('pkl_latitude', $managedUser?->pkl_latitude ?? '') }}"
+          placeholder="Contoh: -6.938920"
+        >
+      </div>
+
+      <div class="form-group">
+        <label for="f-pkl-lng">Longitude Tempat PKL (Opsional)</label>
+        <input
+          type="text"
+          id="f-pkl-lng"
+          name="pkl_longitude"
+          value="{{ old('pkl_longitude', $managedUser?->pkl_longitude ?? '') }}"
+          placeholder="Contoh: 107.605610"
+        >
+      </div>
+
+      <div class="form-group">
+        <label for="f-pkl-radius">Radius Area Absensi (Meter)</label>
+        <input
+          type="number"
+          id="f-pkl-radius"
+          name="pkl_radius_meters"
+          min="20"
+          max="5000"
+          value="{{ old('pkl_radius_meters', $managedUser?->pkl_radius_meters ?? 150) }}"
+        >
+      </div>
+    </div>
+
+    @if ($isEdit && $managedUser->isPklLocationLocked())
+      <div class="form-group" style="margin-top: 0.25rem;">
+        <label class="checkbox-inline-label">
+          <input type="checkbox" name="unlock_pkl_location" value="1">
+          <span>Buka kunci koordinat tempat PKL (izinkan siswa memperbarui titik lokasi PKL satu kali lagi)</span>
+        </label>
+      </div>
+    @endif
 
     <div class="form-actions">
       <a href="{{ route('admin.users.index') }}" class="btn btn-outline">Batal</a>

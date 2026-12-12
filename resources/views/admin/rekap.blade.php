@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Rekap Laporan Sekolah (Hubin) — Portal Jurnal PKL SMK PI')
+@section('title', 'Rekap Laporan Sekolah (Hubin) | Portal Jurnal PKL SMK PI')
 @section('breadcrumb', 'Rekap Laporan Sekolah')
 
 @section('content')

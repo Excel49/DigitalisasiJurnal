@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', ($editingJournal ? 'Perbaikan Jurnal Revisi' : 'Input Jurnal Harian') . ' — Portal Jurnal PKL SMK PI')
+@section('title', ($editingJournal ? 'Perbaikan Jurnal Revisi' : 'Input Jurnal Harian') . ' | Portal Jurnal PKL SMK PI')
 @section('breadcrumb', $editingJournal ? 'Perbaikan Jurnal Revisi' : 'Input Jurnal Harian')
 
 @section('content')
@@ -47,8 +47,25 @@
   </div>
   <div class="page-actions">
     <a href="{{ route('siswa.journals.history') }}" class="btn btn-outline">
-      Lihat Riwayat Jurnal
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+        <polyline points="14 2 14 8 20 8"></polyline>
+      </svg>
+      <span>Lihat Riwayat Jurnal</span>
     </a>
+  </div>
+</div>
+
+<!-- LANGKAH VISUAL 2 TAHAP INPUT JURNAL -->
+<div class="visual-steps-bar no-print" id="journal-steps-indicator" aria-label="Tahapan Pengisian Jurnal">
+  <div class="visual-step-pill is-current" id="vstep-1">
+    <span class="visual-step-num">1</span>
+    <span>Isi Rincian Kegiatan &amp; Foto Bukti</span>
+  </div>
+  <div class="visual-step-arrow" aria-hidden="true">&rarr;</div>
+  <div class="visual-step-pill" id="vstep-2">
+    <span class="visual-step-num">2</span>
+    <span>Pratinjau &amp; Tanda Tangan Pemdis</span>
   </div>
 </div>
 
@@ -93,8 +110,6 @@
       </div>
     @endif
 
-    <div id="client-form-error" class="alert alert-error hidden" role="alert"></div>
-
     <div class="form-group" style="max-width: 300px;">
       <label for="field-tanggal">Tanggal Pelaksanaan PKL <span class="req">*</span></label>
       <input type="date" id="field-tanggal" name="tanggal" value="{{ $valTanggal }}" required>
@@ -130,8 +145,8 @@
 
           <div class="form-grid-3">
             <div class="form-group form-col-full-mobile">
-              <label>Kategori Kegiatan <span class="req">*</span></label>
-              <select name="activities[{{ $idx }}][kategori]" data-field="kategori" required>
+              <label for="act-{{ $idx }}-kategori" data-label-for="kategori">Kategori Kegiatan <span class="req">*</span></label>
+              <select id="act-{{ $idx }}-kategori" name="activities[{{ $idx }}][kategori]" data-field="kategori" required>
                 @foreach ($categories as $cat)
                   <option value="{{ $cat }}" {{ ($act['kategori'] ?? '') === $cat ? 'selected' : '' }}>{{ $cat }}</option>
                 @endforeach
@@ -139,22 +154,23 @@
             </div>
 
             <div class="form-group">
-              <label>Jam Mulai <span class="req">*</span></label>
-              <input type="time" name="activities[{{ $idx }}][jam_mulai]" data-field="jam_mulai" value="{{ $act['jam_mulai'] ?? '08:00' }}" required>
+              <label for="act-{{ $idx }}-jam_mulai" data-label-for="jam_mulai">Jam Mulai <span class="req">*</span></label>
+              <input type="time" id="act-{{ $idx }}-jam_mulai" name="activities[{{ $idx }}][jam_mulai]" data-field="jam_mulai" value="{{ $act['jam_mulai'] ?? '08:00' }}" required>
             </div>
 
             <div class="form-group">
-              <label>Jam Selesai <span class="req">*</span></label>
-              <input type="time" name="activities[{{ $idx }}][jam_selesai]" data-field="jam_selesai" value="{{ $act['jam_selesai'] ?? '12:00' }}" required>
+              <label for="act-{{ $idx }}-jam_selesai" data-label-for="jam_selesai">Jam Selesai <span class="req">*</span></label>
+              <input type="time" id="act-{{ $idx }}-jam_selesai" name="activities[{{ $idx }}][jam_selesai]" data-field="jam_selesai" value="{{ $act['jam_selesai'] ?? '12:00' }}" required>
             </div>
           </div>
 
           <div class="form-group">
-            <label>
+            <label for="act-{{ $idx }}-uraian" data-label-for="uraian">
               <span>Uraian Kegiatan <span class="req">*</span></span>
               <span class="char-counter">0 / min. 10 karakter</span>
             </label>
             <textarea
+              id="act-{{ $idx }}-uraian"
               name="activities[{{ $idx }}][uraian]"
               data-field="uraian"
               rows="3"
@@ -164,8 +180,9 @@
           </div>
 
           <div class="form-group">
-            <label>Kendala / Hambatan (Opsional)</label>
+            <label for="act-{{ $idx }}-kendala" data-label-for="kendala">Kendala / Hambatan (Opsional)</label>
             <textarea
+              id="act-{{ $idx }}-kendala"
               name="activities[{{ $idx }}][kendala]"
               data-field="kendala"
               rows="2"
@@ -174,13 +191,14 @@
           </div>
 
           <div class="form-group" style="margin-bottom: 0;">
-            <label>
+            <label for="act-{{ $idx }}-photos" data-label-for="photos">
               <span>Foto Dokumentasi Kegiatan (Bisa lebih dari 1 foto) <span class="req">*</span></span>
               <span class="photo-count-badge">0 foto dipilih</span>
             </label>
 
             <input
               type="file"
+              id="act-{{ $idx }}-photos"
               name="activities[{{ $idx }}][photos][]"
               data-field="photos"
               data-array-field="1"
@@ -201,7 +219,7 @@
                     data-array-field="1"
                     value="{{ $pItem['path'] }}"
                   >
-                  <img src="{{ $pItem['url'] }}" data-photo-src="{{ $pItem['url'] }}" alt="Foto tersimpan">
+                  <img src="{{ $pItem['url'] }}" data-photo-src="{{ $pItem['url'] }}" alt="Foto tersimpan" width="140" height="92" loading="lazy">
                   <div class="photo-chip-footer">
                     <span>Tersimpan</span>
                     <button type="button" class="photo-chip-remove" title="Hapus foto ini" aria-label="Hapus foto ini">&times;</button>
@@ -234,13 +252,35 @@
       </div>
     @endif
 
-    <div class="form-actions">
-      @if ($isEdit)
-        <a href="{{ route('siswa.journals.history') }}" class="btn btn-outline">Batal Edit</a>
-      @endif
-      <button type="button" id="btn-to-preview" class="btn btn-primary">
-        Pratinjau &amp; Minta TTD Pemdis
-      </button>
+    <div class="action-submit-zone">
+      <!-- POP-UP NOTIFIKASI VALIDASI TEPAT DI DAERAH TOMBOL MINTA TTD PEMDIS -->
+      <div id="client-form-error" class="inline-action-popup hidden" role="alert" aria-live="assertive">
+        <div class="inline-popup-main">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+            <line x1="12" y1="9" x2="12" y2="13"></line>
+            <line x1="12" y1="17" x2="12.01" y2="17"></line>
+          </svg>
+          <span id="client-form-error-text"></span>
+        </div>
+        <div class="inline-popup-actions">
+          <button type="button" id="btn-focus-invalid-field" class="btn-popup-jump hidden">Lihat Kolom</button>
+          <button type="button" id="btn-close-form-popup" class="btn-popup-close" aria-label="Tutup pemberitahuan">&times;</button>
+        </div>
+      </div>
+
+      <div class="form-actions">
+        @if ($isEdit)
+          <a href="{{ route('siswa.journals.history') }}" class="btn btn-outline">Batal Edit</a>
+        @endif
+        <button type="button" id="btn-to-preview" class="btn btn-primary btn-lg">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+            <circle cx="12" cy="12" r="3"></circle>
+          </svg>
+          <span>Pratinjau &amp; Minta TTD Pemdis</span>
+        </button>
+      </div>
     </div>
   </article>
 
@@ -294,8 +334,6 @@
     <section class="signature-section" aria-labelledby="sig-heading">
       <h3 id="sig-heading">Pengesahan Pembimbing Perusahaan (Pemdis)</h3>
 
-      <div id="client-preview-error" class="alert alert-error hidden" role="alert"></div>
-
       <div class="form-group">
         <label for="field-pemdis-name">Nama Pembimbing Perusahaan (Pemdis) <span class="req">*</span></label>
         <input
@@ -326,10 +364,31 @@
         </div>
       </div>
 
-      <div class="form-actions">
-        <button type="button" id="btn-submit-signed" class="btn btn-success btn-lg">
-          Tanda Tangani &amp; Setujui
-        </button>
+      <div class="action-submit-zone">
+        <!-- POP-UP NOTIFIKASI VALIDASI TEPAT DI DAERAH TOMBOL TANDA TANGANI & SETUJUI -->
+        <div id="client-preview-error" class="inline-action-popup hidden" role="alert" aria-live="assertive">
+          <div class="inline-popup-main">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+              <line x1="12" y1="9" x2="12" y2="13"></line>
+              <line x1="12" y1="17" x2="12.01" y2="17"></line>
+            </svg>
+            <span id="client-preview-error-text"></span>
+          </div>
+          <div class="inline-popup-actions">
+            <button type="button" id="btn-close-preview-popup" class="btn-popup-close" aria-label="Tutup pemberitahuan">&times;</button>
+          </div>
+        </div>
+
+        <div class="form-actions">
+          <button type="button" id="btn-submit-signed" class="btn btn-success btn-lg">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+              <polyline points="22 4 12 14.01 9 11.01"></polyline>
+            </svg>
+            <span>Tanda Tangani &amp; Setujui</span>
+          </button>
+        </div>
       </div>
     </section>
   </article>
@@ -347,7 +406,7 @@
 
     <div class="form-grid-3">
       <div class="form-group form-col-full-mobile">
-        <label>Kategori Kegiatan <span class="req">*</span></label>
+        <label data-label-for="kategori">Kategori Kegiatan <span class="req">*</span></label>
         <select data-field="kategori" required>
           @foreach ($categories as $cat)
             <option value="{{ $cat }}">{{ $cat }}</option>
@@ -356,18 +415,18 @@
       </div>
 
       <div class="form-group">
-        <label>Jam Mulai <span class="req">*</span></label>
+        <label data-label-for="jam_mulai">Jam Mulai <span class="req">*</span></label>
         <input type="time" data-field="jam_mulai" value="13:00" required>
       </div>
 
       <div class="form-group">
-        <label>Jam Selesai <span class="req">*</span></label>
+        <label data-label-for="jam_selesai">Jam Selesai <span class="req">*</span></label>
         <input type="time" data-field="jam_selesai" value="16:00" required>
       </div>
     </div>
 
     <div class="form-group">
-      <label>
+      <label data-label-for="uraian">
         <span>Uraian Kegiatan <span class="req">*</span></span>
         <span class="char-counter">0 / min. 10 karakter</span>
       </label>
@@ -380,7 +439,7 @@
     </div>
 
     <div class="form-group">
-      <label>Kendala / Hambatan (Opsional)</label>
+      <label data-label-for="kendala">Kendala / Hambatan (Opsional)</label>
       <textarea
         data-field="kendala"
         rows="2"
@@ -389,7 +448,7 @@
     </div>
 
     <div class="form-group" style="margin-bottom: 0;">
-      <label>
+      <label data-label-for="photos">
         <span>Foto Dokumentasi Kegiatan (Bisa lebih dari 1 foto) <span class="req">*</span></span>
         <span class="photo-count-badge">0 foto dipilih</span>
       </label>

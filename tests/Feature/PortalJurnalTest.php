@@ -937,4 +937,176 @@ class PortalJurnalTest extends TestCase
             $adminXlsx->headers->get('Content-Type')
         );
     }
+
+    public function test_siswa_print_single_journal_and_uraian_label_and_inline_popup_zone(): void
+    {
+        // Verifikasi zona pop-up validasi berada tepat di area tombol Pratinjau & Minta TTD Pemdis
+        $inputPage = $this->actingAs($this->siswaA)->get(route('siswa.journals.create'));
+        $inputPage->assertOk();
+        $inputPage->assertSee('inline-action-popup', false);
+        $inputPage->assertSee('client-form-error-text', false);
+
+        // Buat 1 jurnal baru pada akun siswaA yang sudah memiliki 2 jurnal bawaan seeder (total = 3)
+        $newJournal = $this->journalService->createJournal($this->siswaA, [
+            'tanggal' => '2026-12-08',
+            'activities' => [
+                [
+                    'kategori' => 'Pengembangan Sistem',
+                    'jam_mulai' => '08:00',
+                    'jam_selesai' => '16:00',
+                    'uraian' => 'Menguji fitur cetak satuan satu jurnal saja agar tidak tercetak tiga sekaligus.',
+                    'kendala' => 'Tidak ada kendala berarti saat pengujian cetak satuan.',
+                    'photo' => $this->fakePhoto('cetak-satuan.png'),
+                ],
+            ],
+            'pemdis_name' => 'Budi Santoso',
+            'signature_data' => self::VALID_PNG_SIG_1,
+        ]);
+
+        // Mode Cetak Satuan (?journal_id=...) hanya mencetak 1 jurnal tersebut & memuat label "Uraian Kegiatan:"
+        $singlePrint = $this->actingAs($this->siswaA)
+            ->get(route('siswa.journals.print', ['journal_id' => $newJournal->id]));
+        $singlePrint->assertOk();
+        $singlePrint->assertSee('LEMBAR JURNAL KEGIATAN HARIAN PRAKTIK KERJA LAPANGAN (PKL)');
+        $singlePrint->assertSee('Uraian Kegiatan:');
+        $singlePrint->assertSee('Kendala:');
+        $singlePrint->assertSee('Menguji fitur cetak satuan satu jurnal saja');
+        $singlePrint->assertDontSee('crimping ulang 6 kabel UTP Cat6');
+    }
+
+    public function test_pkl_geofence_attendance_and_selfie_anti_titip_absen_and_rbac(): void
+    {
+        // 1. Siswa menyimpan titik koordinat tempat PKL (contoh: -6.938920, 107.605610) -> otomatis terkunci
+        $this->actingAs($this->siswaA)
+            ->post(route('siswa.attendance.location'), [
+                'latitude' => '-6.938920',
+                'longitude' => '107.605610',
+            ])
+            ->assertRedirect(route('siswa.attendance.index'));
+
+        $this->siswaA->refresh();
+        $this->assertTrue($this->siswaA->isPklLocationLocked());
+
+        // Percobaan ubah koordinat lagi oleh siswa wajib ditolak karena sudah terkunci
+        $this->actingAs($this->siswaA)
+            ->post(route('siswa.attendance.location'), [
+                'latitude' => '-6.900000',
+                'longitude' => '107.600000',
+            ])
+            ->assertSessionHasErrors('koordinat');
+
+        // 2. Percobaan Absen Masuk dari luar radius area PKL (> 150 m, misal ~2.5 km jauhnya) wajib ditolak
+        $this->actingAs($this->siswaA)
+            ->post(route('siswa.attendance.check-in'), [
+                'latitude' => '-6.916000',
+                'longitude' => '107.605610',
+                'selfie_photo' => UploadedFile::fake()->image('selfie-jauh.jpg', 320, 240),
+            ])
+            ->assertSessionHasErrors('lokasi');
+
+        // 3. Percobaan Absen Masuk di dalam area PKL tetapi TANPA selfie wajah wajib ditolak
+        $this->actingAs($this->siswaA)
+            ->post(route('siswa.attendance.check-in'), [
+                'latitude' => '-6.938950',
+                'longitude' => '107.605630',
+            ])
+            ->assertSessionHasErrors('selfie');
+
+        // 4. Absen Masuk di dalam area PKL (~4 meter) DENGAN foto selfie wajah berhasil
+        $this->actingAs($this->siswaA)
+            ->post(route('siswa.attendance.check-in'), [
+                'latitude' => '-6.938950',
+                'longitude' => '107.605630',
+                'selfie_photo' => UploadedFile::fake()->image('selfie-masuk.jpg', 320, 240),
+            ])
+            ->assertRedirect(route('siswa.attendance.index'));
+
+        // 5. Absen Keluar / Pulang di dalam area PKL DENGAN foto selfie wajah berhasil
+        $this->actingAs($this->siswaA)
+            ->post(route('siswa.attendance.check-out'), [
+                'latitude' => '-6.938960',
+                'longitude' => '107.605640',
+                'selfie_photo' => UploadedFile::fake()->image('selfie-pulang.jpg', 320, 240),
+            ])
+            ->assertRedirect(route('siswa.attendance.index'));
+
+        $att = $this->siswaA->attendances()->firstOrFail();
+        $this->assertNotNull($att->check_in_at);
+        $this->assertNotNull($att->check_out_at);
+        $this->assertLessThanOrEqual(150, $att->check_in_distance_meters);
+
+        // 6. Anti-IDOR foto selfie: Siswa lain & Guru lain ditolak (403), Guru pembimbing sendiri & Admin diizinkan (200)
+        $this->actingAs($this->siswaB)
+            ->get(route('media.attendance-selfie', ['path' => $att->check_in_selfie_path]))
+            ->assertForbidden();
+
+        $this->actingAs($this->guru)
+            ->get(route('media.attendance-selfie', ['path' => $att->check_in_selfie_path]))
+            ->assertOk();
+
+        $this->actingAs($this->admin)
+            ->get(route('media.attendance-selfie', ['path' => $att->check_in_selfie_path]))
+            ->assertOk();
+    }
+
+    public function test_antislop_ui_semantics_theme_toggle_and_all_routes_render_cleanly(): void
+    {
+        // 1. Guest Login: theme toggle, high-priority logo, deferred JS, zero em-dashes
+        $loginRes = $this->get(route('login'));
+        $loginRes->assertOk();
+        $loginHtml = (string) $loginRes->getContent();
+        $this->assertStringContainsString('data-theme-toggle', $loginHtml);
+        $this->assertStringContainsString('fetchpriority="high"', $loginHtml);
+        $this->assertStringContainsString('defer></script>', $loginHtml);
+        $this->assertStringNotContainsString('—', $loginHtml);
+        $this->assertStringNotContainsString('&mdash;', $loginHtml);
+
+        // 2. Seluruh layar utama Siswa: Dashboard, Absensi, Input (paired label for=), Riwayat, Detail, Cetak, Profil
+        $siswaRoutes = [
+            route('siswa.dashboard'),
+            route('siswa.attendance.index'),
+            route('siswa.journals.create'),
+            route('siswa.journals.history'),
+            route('siswa.journals.print'),
+            route('profile.edit'),
+        ];
+        foreach ($siswaRoutes as $url) {
+            $res = $this->actingAs($this->siswaA)->get($url);
+            $res->assertOk();
+            $html = (string) $res->getContent();
+            $this->assertStringContainsString('data-theme-toggle', $html);
+            $this->assertStringContainsString('id="modal-img-loading"', $html);
+            $this->assertStringContainsString('id="modal-img-error"', $html);
+            $this->assertStringNotContainsString('—', $html);
+            $this->assertStringNotContainsString('&mdash;', $html);
+        }
+
+        $inputHtml = (string) $this->actingAs($this->siswaA)->get(route('siswa.journals.create'))->getContent();
+        $this->assertStringContainsString('for="act-0-kategori"', $inputHtml);
+        $this->assertStringContainsString('id="act-0-kategori"', $inputHtml);
+        $this->assertStringContainsString('for="act-0-uraian"', $inputHtml);
+        $this->assertStringContainsString('id="act-0-uraian"', $inputHtml);
+
+        $profileHtml = (string) $this->actingAs($this->siswaA)->get(route('profile.edit'))->getContent();
+        $this->assertStringContainsString('for="ro-nama"', $profileHtml);
+        $this->assertStringContainsString('id="ro-nama"', $profileHtml);
+
+        // 3. Seluruh layar utama Guru Pembimbing
+        foreach ([route('guru.dashboard'), route('guru.students.index'), route('guru.students.show', $this->siswaA), route('guru.rekap')] as $url) {
+            $res = $this->actingAs($this->guru)->get($url);
+            $res->assertOk();
+            $html = (string) $res->getContent();
+            $this->assertStringNotContainsString('—', $html);
+            $this->assertStringNotContainsString('&mdash;', $html);
+        }
+
+        // 4. Seluruh layar utama Administrator Hubin
+        foreach ([route('admin.dashboard'), route('admin.users.index'), route('admin.users.create'), route('admin.rekap')] as $url) {
+            $res = $this->actingAs($this->admin)->get($url);
+            $res->assertOk();
+            $html = (string) $res->getContent();
+            $this->assertStringNotContainsString('—', $html);
+            $this->assertStringNotContainsString('&mdash;', $html);
+        }
+    }
 }

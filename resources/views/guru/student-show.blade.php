@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Detail Siswa: ' . $student->nama . ' — Portal Jurnal PKL SMK PI')
+@section('title', 'Detail Siswa: ' . $student->nama . ' | Portal Jurnal PKL SMK PI')
 @section('breadcrumb', 'Detail Informasi Siswa')
 
 @section('content')
@@ -39,7 +39,7 @@
     <div class="student-biodata-avatar-col">
       <div class="student-biodata-avatar">
         @if ($studentAvatar)
-          <img src="{{ $studentAvatar }}" alt="Foto Profil {{ $student->nama }}">
+          <img src="{{ $studentAvatar }}" alt="Foto Profil {{ $student->nama }}" width="92" height="92">
         @else
           <span>{{ $student->initials() }}</span>
         @endif
@@ -96,14 +96,124 @@
         <dt>Rekap Status Jurnal</dt>
         <dd>{{ $studentStats['total'] }} Total ({{ $studentStats['approved'] }} Disetujui, {{ $studentStats['waiting'] }} Menunggu, {{ $studentStats['revision'] }} Revisi)</dd>
       </div>
+      <div>
+        <dt>Koordinat Tempat PKL</dt>
+        <dd>
+          @if ($student->hasPklCoordinates())
+            {{ number_format($student->pkl_latitude, 6) }}, {{ number_format($student->pkl_longitude, 6) }} (Radius {{ $student->pkl_radius_meters ?: 150 }} m)
+          @else
+            Belum didaftarkan siswa
+          @endif
+        </dd>
+      </div>
+      <div>
+        <dt>Total Kehadiran Absensi</dt>
+        <dd>{{ $studentStats['attendances_count'] ?? 0 }} Hari Tercatat</dd>
+      </div>
     </dl>
   </div>
+</section>
+
+<!-- RIWAYAT ABSENSI GPS & SELFIE WAJAH SISWA -->
+<section class="card" aria-labelledby="student-att-heading">
+  <div class="card-header">
+    <h2 id="student-att-heading" class="section-icon-heading">
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+        <circle cx="12" cy="10" r="3"></circle>
+      </svg>
+      <span>Riwayat Absensi GPS &amp; Selfie Wajah ({{ $student->nama }})</span>
+    </h2>
+  </div>
+
+  @if (empty($attendances) || $attendances->isEmpty())
+    <div class="empty-state">Belum ada rekaman absensi masuk/pulang dari siswa ini.</div>
+  @else
+    <div class="student-table-wrap">
+      <table class="student-rows-table">
+        <thead>
+          <tr>
+            <th>Tanggal</th>
+            <th>Jam Masuk &amp; Jarak GPS</th>
+            <th>Selfie Masuk</th>
+            <th>Jam Pulang &amp; Jarak GPS</th>
+            <th>Selfie Pulang</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          @foreach ($attendances as $att)
+            <tr>
+              <td data-label="Tanggal"><strong>{{ $att->tanggal->format('d/m/Y') }}</strong></td>
+              <td data-label="Jam Masuk">
+                @if ($att->hasCheckedIn())
+                  <div><strong>{{ $att->check_in_at->format('H:i') }} WIB</strong></div>
+                  <div class="small-muted">{{ $att->check_in_distance_meters }} m dari titik PKL</div>
+                @else
+                  <span class="small-muted">-</span>
+                @endif
+              </td>
+              <td data-label="Selfie Masuk">
+                @if ($att->check_in_selfie_path)
+                  <img
+                    src="{{ $att->check_in_selfie_url }}"
+                    alt="Selfie Masuk {{ $student->nama }}"
+                    width="54"
+                    height="42"
+                    loading="lazy"
+                    class="att-selfie-thumb"
+                    data-modal-type="zoom-photo"
+                    data-src="{{ $att->check_in_selfie_url }}"
+                    data-caption="Selfie Masuk {{ $student->nama }}: {{ $att->tanggal->format('d/m/Y') }} ({{ $att->check_in_at?->format('H:i') }} WIB)"
+                  >
+                @else
+                  <span class="small-muted">-</span>
+                @endif
+              </td>
+              <td data-label="Jam Pulang">
+                @if ($att->hasCheckedOut())
+                  <div><strong>{{ $att->check_out_at->format('H:i') }} WIB</strong></div>
+                  <div class="small-muted">{{ $att->check_out_distance_meters }} m dari titik PKL</div>
+                @else
+                  <span class="badge badge-waiting">Belum Pulang</span>
+                @endif
+              </td>
+              <td data-label="Selfie Pulang">
+                @if ($att->check_out_selfie_path)
+                  <img
+                    src="{{ $att->check_out_selfie_url }}"
+                    alt="Selfie Pulang {{ $student->nama }}"
+                    width="54"
+                    height="42"
+                    loading="lazy"
+                    class="att-selfie-thumb"
+                    data-modal-type="zoom-photo"
+                    data-src="{{ $att->check_out_selfie_url }}"
+                    data-caption="Selfie Pulang {{ $student->nama }}: {{ $att->tanggal->format('d/m/Y') }} ({{ $att->check_out_at?->format('H:i') }} WIB)"
+                  >
+                @else
+                  <span class="small-muted">-</span>
+                @endif
+              </td>
+              <td data-label="Status">
+                @if ($att->hasCheckedIn() && $att->hasCheckedOut())
+                  <span class="badge badge-approved">Hadir Lengkap</span>
+                @else
+                  <span class="badge badge-info">Sudah Masuk</span>
+                @endif
+              </td>
+            </tr>
+          @endforeach
+        </tbody>
+      </table>
+    </div>
+  @endif
 </section>
 
 <!-- RIWAYAT JURNAL HARIAN SISWA TERSEBUT -->
 <section class="card" aria-labelledby="student-journals-heading">
   <div class="card-header">
-    <h2 id="student-journals-heading">Riwayat Jurnal Harian — {{ $student->nama }}</h2>
+    <h2 id="student-journals-heading">Riwayat Jurnal Harian ({{ $student->nama }})</h2>
     <form method="GET" action="{{ route('guru.students.show', $student, false) }}" class="toolbar-form">
       <select name="status" aria-label="Filter status jurnal siswa" onchange="this.form.submit()">
         <option value="ALL" {{ $statusFilter === 'ALL' ? 'selected' : '' }}>Semua Status ({{ $studentStats['total'] }})</option>

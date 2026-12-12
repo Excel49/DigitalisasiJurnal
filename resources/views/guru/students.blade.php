@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Siswa Bimbingan PKL — Portal Jurnal PKL SMK PI')
+@section('title', 'Siswa Bimbingan PKL | Portal Jurnal PKL SMK PI')
 @section('breadcrumb', 'Siswa Bimbingan')
 
 @section('content')
@@ -57,7 +57,7 @@
                 <div class="student-row-person">
                   <div class="student-row-avatar">
                     @if ($sPhoto)
-                      <img src="{{ $sPhoto }}" alt="Foto {{ $student->nama }}">
+                      <img src="{{ $sPhoto }}" alt="Foto {{ $student->nama }}" width="34" height="34" loading="lazy">
                     @else
                       <span>{{ $student->initials() }}</span>
                     @endif

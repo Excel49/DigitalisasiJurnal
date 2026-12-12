@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Attendance;
 use App\Models\Journal;
 use App\Models\JournalRevision;
 use App\Services\JournalService;
@@ -49,11 +50,17 @@ class SiswaJournalController extends Controller
             ->limit(5)
             ->get();
 
+        $todayAttendance = Attendance::query()
+            ->where('user_id', $user->id)
+            ->whereDate('tanggal', now()->format('Y-m-d'))
+            ->first();
+
         return view('siswa.dashboard', [
             'user' => $user,
             'stats' => $stats,
             'revisionJournals' => $revisionJournals,
             'recentJournals' => $recentJournals,
+            'todayAttendance' => $todayAttendance,
         ]);
     }
 
@@ -166,11 +173,38 @@ class SiswaJournalController extends Controller
     public function print(Request $request): View
     {
         $user = $request->user();
-        $journals = $this->journalService->getActiveJournals($user);
+        $allJournals = $this->journalService->getActiveJournals($user);
+
+        $selectedJournalId = $request->filled('journal_id') ? (int) $request->query('journal_id') : null;
+        $tanggalDari = trim((string) $request->query('tanggal_dari', ''));
+        $tanggalSampai = trim((string) $request->query('tanggal_sampai', ''));
+
+        $journals = $allJournals;
+
+        if ($selectedJournalId !== null && $selectedJournalId > 0) {
+            $journals = $allJournals
+                ->where('id', $selectedJournalId)
+                ->values();
+        } else {
+            if ($tanggalDari !== '') {
+                $journals = $journals
+                    ->filter(fn (Journal $j) => $j->tanggal->format('Y-m-d') >= $tanggalDari)
+                    ->values();
+            }
+            if ($tanggalSampai !== '') {
+                $journals = $journals
+                    ->filter(fn (Journal $j) => $j->tanggal->format('Y-m-d') <= $tanggalSampai)
+                    ->values();
+            }
+        }
 
         return view('siswa.print', [
             'user' => $user,
             'journals' => $journals,
+            'allJournals' => $allJournals,
+            'selectedJournalId' => $selectedJournalId,
+            'tanggalDari' => $tanggalDari,
+            'tanggalSampai' => $tanggalSampai,
         ]);
     }
 }

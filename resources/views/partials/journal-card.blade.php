@@ -19,7 +19,7 @@
     <div>
       @if ($showStudentIdentity)
         <div class="journal-meta-title">
-          {{ $journal->nama_siswa }} ({{ $journal->nomor_induk }}) &mdash; {{ $journal->kelas }}
+          {{ $journal->nama_siswa }} ({{ $journal->nomor_induk }}), {{ $journal->kelas }}
         </div>
         <div class="journal-meta-sub">
           {{ $journal->tanggal->format('d/m/Y') }} &bull; {{ $journal->jam_mulai }} &ndash; {{ $journal->jam_selesai }} &bull; {{ $journal->perusahaan }}
@@ -72,11 +72,14 @@
                     class="gallery-photo-img"
                     src="{{ $p['url'] }}"
                     alt="Foto #{{ $pIdx + 1 }} Kegiatan #{{ $act->urutan }}"
+                    width="150"
+                    height="100"
+                    loading="lazy"
                     data-modal-type="zoom-photo"
                     data-src="{{ $p['url'] }}"
                     data-download-url="{{ $p['download_url'] }}"
                     data-download-name="{{ $dlFilename }}"
-                    data-caption="Foto Dokumentasi — Kegiatan #{{ $act->urutan }} Foto #{{ $pIdx + 1 }} ({{ $journal->tanggal->format('d/m/Y') }})"
+                    data-caption="Foto Dokumentasi: Kegiatan #{{ $act->urutan }} Foto #{{ $pIdx + 1 }} ({{ $journal->tanggal->format('d/m/Y') }})"
                   >
                   <div class="gallery-photo-bar">
                     <span class="gallery-photo-label">Foto #{{ $pIdx + 1 }}</span>
@@ -115,6 +118,9 @@
         class="sig-thumb"
         src="{{ $journal->signature_url }}"
         alt="TTD Pemdis {{ $journal->pemdis_name }}"
+        width="180"
+        height="81"
+        loading="lazy"
         data-modal-type="zoom-sig"
         data-src="{{ $journal->signature_url }}"
         data-pemdis="{{ $journal->pemdis_name }}"
@@ -145,7 +151,7 @@
     @else
       <div class="journal-footer">
         <span class="lock-info">
-          Terkunci &mdash; tidak dapat diedit atau dihapus karena berstatus {{ $journal->status_label }}.
+          Terkunci: tidak dapat diedit atau dihapus karena berstatus {{ $journal->status_label }}.
         </span>
       </div>
     @endif

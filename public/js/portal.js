@@ -1,7 +1,8 @@
 'use strict';
 
 /**
- * Portal Jurnal PKL — SMK Prakarya Internasional Bandung (Laravel Client Module)
+ * Portal Jurnal PKL: SMK Prakarya Internasional Bandung (Laravel Client Module)
+ * - Sakelar Tema Terang / Gelap (Light & Dark Mode)
  * - Toggle Kata Sandi Login
  * - Multi-Kegiatan Dinamis (+ Tambah Kegiatan / Hapus Kegiatan) + Wajib Foto per Kegiatan
  * - Auto-Draft sessionStorage pada Form Input Harian Siswa
@@ -106,6 +107,50 @@ class SignaturePadController {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+  /* 0a. Sakelar Tema Terang / Gelap (R-21, R-34) */
+  const themeKey = 'smkpi_theme';
+  const syncThemeButtons = () => {
+    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    document.querySelectorAll('[data-theme-toggle]').forEach((btn) => {
+      btn.setAttribute('aria-pressed', String(isDark));
+      const labelSpan = btn.querySelector('[data-theme-label]');
+      if (labelSpan) {
+        labelSpan.textContent = isDark ? 'Mode Terang' : 'Mode Gelap';
+      }
+    });
+  };
+
+  syncThemeButtons();
+  document.querySelectorAll('[data-theme-toggle]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const cur = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+      const next = cur === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      try { window.localStorage.setItem(themeKey, next); } catch (_err) {}
+      syncThemeButtons();
+    });
+  });
+
+  /* 0b. Loading State Formulir Sinkron & Anti Klik Ganda (R-27) */
+  document.addEventListener('submit', (e) => {
+    if (e.defaultPrevented) return;
+    const form = e.target;
+    if (!(form instanceof HTMLFormElement)) return;
+    if ((form.method || '').toUpperCase() === 'GET') return;
+
+    const submitBtn = e.submitter || form.querySelector('button[type="submit"]');
+    if (submitBtn && !submitBtn.disabled) {
+      submitBtn.setAttribute('aria-busy', 'true');
+      const textNode = submitBtn.querySelector('span') || submitBtn;
+      const orig = (textNode.textContent || '').trim();
+      if (orig && !submitBtn.dataset.loadingApplied) {
+        submitBtn.dataset.loadingApplied = '1';
+        textNode.textContent = 'Memproses...';
+      }
+      window.setTimeout(() => { submitBtn.disabled = true; }, 0);
+    }
+  });
+
   /* 0. Burger Menu (Sidebar Desktop Collapse & Mobile Drawer) + Dropdown Profil Kanan Atas */
   const appShell = document.getElementById('app-shell');
   const burgerBtn = document.getElementById('burger-toggle-btn');
@@ -248,7 +293,66 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const draftBadge = document.getElementById('draft-indicator');
     const formError = document.getElementById('client-form-error');
+    const formErrorText = document.getElementById('client-form-error-text');
+    const btnFocusInvalid = document.getElementById('btn-focus-invalid-field');
+    const btnCloseFormPopup = document.getElementById('btn-close-form-popup');
     const previewError = document.getElementById('client-preview-error');
+    const previewErrorText = document.getElementById('client-preview-error-text');
+    const btnClosePreviewPopup = document.getElementById('btn-close-preview-popup');
+    const vstep1 = document.getElementById('vstep-1');
+    const vstep2 = document.getElementById('vstep-2');
+    let lastInvalidTarget = null;
+
+    const showFormPopup = (message, targetEl = null) => {
+      if (!formError) return;
+      if (formErrorText) {
+        formErrorText.textContent = message;
+      } else {
+        formError.textContent = message;
+      }
+      lastInvalidTarget = targetEl;
+      if (btnFocusInvalid) {
+        btnFocusInvalid.classList.toggle('hidden', !targetEl);
+      }
+      if (targetEl) {
+        targetEl.classList.add('input-invalid-pulse');
+        setTimeout(() => targetEl.classList.remove('input-invalid-pulse'), 2200);
+      }
+      formError.classList.remove('hidden', 'popup-shake');
+      void formError.offsetWidth;
+      formError.classList.add('popup-shake');
+      formError.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    };
+
+    const showPreviewPopup = (message) => {
+      if (!previewError) return;
+      if (previewErrorText) {
+        previewErrorText.textContent = message;
+      } else {
+        previewError.textContent = message;
+      }
+      previewError.classList.remove('hidden', 'popup-shake');
+      void previewError.offsetWidth;
+      previewError.classList.add('popup-shake');
+      previewError.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    };
+
+    if (btnCloseFormPopup && formError) {
+      btnCloseFormPopup.addEventListener('click', () => formError.classList.add('hidden'));
+    }
+    if (btnClosePreviewPopup && previewError) {
+      btnClosePreviewPopup.addEventListener('click', () => previewError.classList.add('hidden'));
+    }
+    if (btnFocusInvalid) {
+      btnFocusInvalid.addEventListener('click', () => {
+        if (lastInvalidTarget) {
+          lastInvalidTarget.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          if (typeof lastInvalidTarget.focus === 'function') {
+            lastInvalidTarget.focus({ preventScroll: true });
+          }
+        }
+      });
+    }
 
     const formStepBox = document.getElementById('step-form-box');
     const previewStepBox = document.getElementById('step-preview-box');
@@ -290,6 +394,15 @@ document.addEventListener('DOMContentLoaded', () => {
           input.name = isArray
             ? `activities[${idx}][${fieldName}][]`
             : `activities[${idx}][${fieldName}]`;
+
+          if (input.type !== 'hidden') {
+            const fieldId = `act-${idx}-${fieldName}`;
+            input.id = fieldId;
+            const pairedLabel = card.querySelector(`[data-label-for="${fieldName}"]`);
+            if (pairedLabel) {
+              pairedLabel.setAttribute('for', fieldId);
+            }
+          }
         });
       });
     };
@@ -503,7 +616,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const sigPad = new SignaturePadController(sigCanvas, (hasInk) => {
       sigStatus.textContent = hasInk
-        ? 'Tanda tangan terdeteksi — siap disahkan'
+        ? 'Tanda tangan terdeteksi, siap disahkan'
         : 'Silakan bubuhkan tanda tangan di dalam kotak';
       sigStatus.classList.toggle('has-ink', hasInk);
     });
@@ -521,19 +634,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
     btnToPreview.addEventListener('click', () => {
       formError.classList.add('hidden');
-      formError.textContent = '';
 
       const tanggal = fieldTanggal.value.trim();
       if (!tanggal) {
-        formError.textContent = 'Tanggal kegiatan wajib diisi.';
-        formError.classList.remove('hidden');
+        showFormPopup('Tanggal pelaksanaan PKL belum diisi.', fieldTanggal);
         return;
       }
 
       const cards = getCards();
       if (cards.length === 0) {
-        formError.textContent = 'Minimal harus terdapat 1 kegiatan.';
-        formError.classList.remove('hidden');
+        showFormPopup('Minimal harus terdapat 1 kegiatan.');
         return;
       }
 
@@ -542,22 +652,24 @@ document.addEventListener('DOMContentLoaded', () => {
         const num = i + 1;
         const card = cards[i];
         const kategori = card.querySelector('[data-field="kategori"]').value.trim();
-        const jamMulai = card.querySelector('[data-field="jam_mulai"]').value.trim();
-        const jamSelesai = card.querySelector('[data-field="jam_selesai"]').value.trim();
-        const uraian = card.querySelector('[data-field="uraian"]').value.trim();
+        const jamMulaiEl = card.querySelector('[data-field="jam_mulai"]');
+        const jamSelesaiEl = card.querySelector('[data-field="jam_selesai"]');
+        const uraianEl = card.querySelector('[data-field="uraian"]');
+        const photoInputEl = card.querySelector('[data-field="photos"]');
+        const jamMulai = jamMulaiEl.value.trim();
+        const jamSelesai = jamSelesaiEl.value.trim();
+        const uraian = uraianEl.value.trim();
         const kendala = card.querySelector('[data-field="kendala"]').value.trim();
 
         const sMin = timeToMinutes(jamMulai);
         const eMin = timeToMinutes(jamSelesai);
         if (sMin === null || eMin === null || eMin <= sMin) {
-          formError.textContent = `Jam selesai pada Kegiatan #${num} wajib lebih besar dari jam mulai.`;
-          formError.classList.remove('hidden');
+          showFormPopup(`Jam selesai pada Kegiatan #${num} wajib lebih besar dari jam mulai.`, jamSelesaiEl);
           return;
         }
 
         if (uraian.length < 10) {
-          formError.textContent = `Uraian pada Kegiatan #${num} wajib diisi minimal 10 karakter.`;
-          formError.classList.remove('hidden');
+          showFormPopup(`Uraian pada Kegiatan #${num} belum lengkap (minimal 10 karakter).`, uraianEl);
           return;
         }
 
@@ -568,14 +680,12 @@ document.addEventListener('DOMContentLoaded', () => {
         });
 
         if (photoSrcs.length === 0) {
-          formError.textContent = `Minimal 1 foto dokumentasi pada Kegiatan #${num} wajib diunggah.`;
-          formError.classList.remove('hidden');
+          showFormPopup(`Foto dokumentasi pada Kegiatan #${num} belum diunggah (minimal 1 foto).`, photoInputEl || card);
           return;
         }
 
         if (photoSrcs.length > 10) {
-          formError.textContent = `Jumlah foto pada Kegiatan #${num} maksimal 10 foto.`;
-          formError.classList.remove('hidden');
+          showFormPopup(`Jumlah foto pada Kegiatan #${num} melebihi batas maksimal 10 foto.`, photoInputEl || card);
           return;
         }
 
@@ -592,8 +702,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
       const reason = fieldReason ? fieldReason.value.trim() : '';
       if (isEditMode && !reason) {
-        formError.textContent = 'Alasan perubahan / perbaikan wajib diisi.';
-        formError.classList.remove('hidden');
+        showFormPopup('Alasan perubahan / perbaikan jurnal wajib diisi.', fieldReason);
         return;
       }
 
@@ -657,6 +766,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
       formStepBox.classList.add('hidden');
       previewStepBox.classList.remove('hidden');
+      if (vstep1) {
+        vstep1.classList.remove('is-current');
+        vstep1.classList.add('is-done');
+      }
+      if (vstep2) {
+        vstep2.classList.add('is-current');
+      }
       previewStepBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
 
@@ -664,6 +780,13 @@ document.addEventListener('DOMContentLoaded', () => {
       previewStepBox.classList.add('hidden');
       formStepBox.classList.remove('hidden');
       previewError.classList.add('hidden');
+      if (vstep1) {
+        vstep1.classList.add('is-current');
+        vstep1.classList.remove('is-done');
+      }
+      if (vstep2) {
+        vstep2.classList.remove('is-current');
+      }
     });
 
     btnClearSig.addEventListener('click', () => {
@@ -673,21 +796,20 @@ document.addEventListener('DOMContentLoaded', () => {
 
     btnSubmitSigned.addEventListener('click', () => {
       previewError.classList.add('hidden');
-      previewError.textContent = '';
 
       if (fieldPemdisName.value.trim().length < 2) {
-        previewError.textContent = 'Nama Pembimbing Perusahaan (Pemdis) wajib diisi.';
-        previewError.classList.remove('hidden');
+        showPreviewPopup('Nama Pembimbing Perusahaan (Pemdis) belum diisi.');
+        fieldPemdisName.focus();
         return;
       }
 
       if (!sigPad.hasSignature()) {
-        previewError.textContent = 'Tanda tangan digital Pemdis wajib dibubuhkan sebelum menyetujui.';
-        previewError.classList.remove('hidden');
+        showPreviewPopup('Tanda tangan digital Pemdis wajib dibubuhkan pada kotak tanda tangan.');
         return;
       }
 
       hiddenSigInput.value = sigPad.toDataURL();
+      btnSubmitSigned.disabled = true;
       journalForm.submit();
     });
   }
@@ -704,40 +826,95 @@ document.addEventListener('DOMContentLoaded', () => {
     const modalNoteInput = document.getElementById('modal-note-input');
     const modalSigWrap = document.getElementById('modal-sig-wrap');
     const modalSigImg = document.getElementById('modal-sig-img');
+    const modalImgLoading = document.getElementById('modal-img-loading');
+    const modalImgError = document.getElementById('modal-img-error');
     const modalError = document.getElementById('modal-error');
     const modalSubmitBtn = document.getElementById('modal-confirm-btn');
     const modalCancelBtn = document.getElementById('modal-cancel-btn');
     const modalDownloadBtn = document.getElementById('modal-download-btn');
+    const modalCloseX = document.getElementById('modal-close-x');
 
     let isNoteRequired = false;
+    let lastModalTrigger = null;
 
     const closeModal = () => {
       modal.classList.add('hidden');
       modalError.classList.add('hidden');
+      if (lastModalTrigger && typeof lastModalTrigger.focus === 'function') {
+        lastModalTrigger.focus();
+      }
     };
 
-    document.getElementById('modal-close-x').addEventListener('click', closeModal);
+    if (modalSigImg) {
+      modalSigImg.addEventListener('load', () => {
+        if (modalImgLoading) modalImgLoading.classList.add('hidden');
+        if (modalImgError) modalImgError.classList.add('hidden');
+        modalSigImg.classList.remove('hidden');
+      });
+      modalSigImg.addEventListener('error', () => {
+        if (!modalSigImg.getAttribute('src')) return;
+        if (modalImgLoading) modalImgLoading.classList.add('hidden');
+        modalSigImg.classList.add('hidden');
+        if (modalImgError) modalImgError.classList.remove('hidden');
+      });
+    }
+
+    modalCloseX.addEventListener('click', closeModal);
     modalCancelBtn.addEventListener('click', closeModal);
     modal.addEventListener('click', (e) => {
       if (e.target === modal) closeModal();
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (modal.classList.contains('hidden')) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeModal();
+        return;
+      }
+      if (e.key === 'Tab') {
+        const focusables = Array.from(
+          modal.querySelectorAll('a[href]:not(.hidden), button:not([disabled]):not(.hidden), textarea:not([disabled]), input:not([type="hidden"]):not([disabled])')
+        ).filter((el) => el.offsetParent !== null);
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     });
 
     document.addEventListener('click', (e) => {
       const trigger = e.target.closest('[data-modal-type]');
       if (!trigger) return;
 
+      lastModalTrigger = trigger;
       const type = trigger.dataset.modalType;
       modalError.classList.add('hidden');
       modalNoteInput.value = '';
 
       if (type === 'zoom-sig' || type === 'zoom-photo') {
         modalTitle.textContent = type === 'zoom-sig'
-          ? `Tanda Tangan Pemdis — ${trigger.dataset.pemdis || ''}`
+          ? `Tanda Tangan Pemdis: ${trigger.dataset.pemdis || ''}`
           : (trigger.dataset.caption || 'Foto Dokumentasi Kegiatan');
         modalDesc.textContent = '';
         modalNoteGroup.classList.add('hidden');
         modalSigWrap.classList.remove('hidden');
-        modalSigImg.src = trigger.dataset.src || '';
+        if (modalImgError) modalImgError.classList.add('hidden');
+        const imgSrc = trigger.dataset.src || '';
+        if (imgSrc && !imgSrc.startsWith('data:image/')) {
+          if (modalImgLoading) modalImgLoading.classList.remove('hidden');
+          modalSigImg.classList.add('hidden');
+        } else {
+          if (modalImgLoading) modalImgLoading.classList.add('hidden');
+          modalSigImg.classList.remove('hidden');
+        }
+        modalSigImg.src = imgSrc;
         modalSubmitBtn.classList.add('hidden');
         modalCancelBtn.textContent = 'Tutup';
 
@@ -757,6 +934,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         modal.classList.remove('hidden');
+        modalCancelBtn.focus();
         return;
       }
 
@@ -816,6 +994,262 @@ document.addEventListener('DOMContentLoaded', () => {
         modalError.textContent = 'Kolom alasan / catatan wajib diisi.';
         modalError.classList.remove('hidden');
       }
+    });
+  }
+
+  /* 4. Modul Absensi PKL (Deteksi GPS Koordinat Tempat PKL + Geofence Jarak + Selfie Kamera Depan) */
+  const setupLatInput = document.getElementById('setup-lat');
+  const setupLngInput = document.getElementById('setup-lng');
+  const btnDetectSetupGps = document.getElementById('btn-detect-setup-gps');
+  const setupGpsFeedback = document.getElementById('setup-gps-feedback');
+
+  if (setupLatInput && setupLngInput) {
+    setupLatInput.addEventListener('input', () => {
+      const val = setupLatInput.value.trim();
+      if (val.includes(',')) {
+        const parts = val.split(',').map((s) => s.trim()).filter(Boolean);
+        if (parts.length >= 2 && !Number.isNaN(Number(parts[0])) && !Number.isNaN(Number(parts[1]))) {
+          setupLatInput.value = parts[0];
+          setupLngInput.value = parts[1];
+        }
+      }
+    });
+  }
+
+  if (btnDetectSetupGps && setupLatInput && setupLngInput) {
+    btnDetectSetupGps.addEventListener('click', () => {
+      if (!navigator.geolocation) {
+        if (setupGpsFeedback) setupGpsFeedback.textContent = 'Browser perangkat ini tidak mendukung deteksi GPS.';
+        return;
+      }
+      if (setupGpsFeedback) setupGpsFeedback.textContent = 'Sedang mengambil koordinat GPS presisi tinggi...';
+      btnDetectSetupGps.disabled = true;
+
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          setupLatInput.value = pos.coords.latitude.toFixed(6);
+          setupLngInput.value = pos.coords.longitude.toFixed(6);
+          if (setupGpsFeedback) {
+            setupGpsFeedback.textContent = `Koordinat berhasil diambil (akurasi ±${Math.round(pos.coords.accuracy)} m). Silakan klik Simpan & Kunci.`;
+          }
+          btnDetectSetupGps.disabled = false;
+        },
+        (err) => {
+          if (setupGpsFeedback) {
+            setupGpsFeedback.textContent = `Gagal mengakses GPS (${err.message}). Pastikan izin lokasi aktif atau tempel koordinat dari Google Maps.`;
+          }
+          btnDetectSetupGps.disabled = false;
+        },
+        { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
+      );
+    });
+  }
+
+  const attActionCard = document.getElementById('attendance-action-card');
+  const attForm = document.getElementById('attendance-checkin-form');
+  if (attActionCard && attForm) {
+    const targetLat = parseFloat(attActionCard.dataset.targetLat || '0');
+    const targetLng = parseFloat(attActionCard.dataset.targetLng || '0');
+    const targetRadius = parseInt(attActionCard.dataset.targetRadius || '150', 10);
+
+    const attLatInput = document.getElementById('att-lat');
+    const attLngInput = document.getElementById('att-lng');
+    const attSelfieDataInput = document.getElementById('att-selfie-data');
+    const gpsStatusBox = document.getElementById('gps-status-box');
+    const gpsStatusTitle = document.getElementById('gps-status-title');
+    const gpsStatusSub = document.getElementById('gps-status-sub');
+    const btnRefreshGps = document.getElementById('btn-refresh-gps');
+
+    const selfieVideo = document.getElementById('selfie-video');
+    const selfiePreviewImg = document.getElementById('selfie-preview-img');
+    const selfiePlaceholder = document.getElementById('selfie-placeholder');
+    const selfieCanvas = document.getElementById('selfie-canvas');
+    const btnStartCamera = document.getElementById('btn-start-camera');
+    const btnCaptureSelfie = document.getElementById('btn-capture-selfie');
+    const btnRetakeSelfie = document.getElementById('btn-retake-selfie');
+    const selfieFileInput = document.getElementById('selfie-file-input');
+
+    const attPopup = document.getElementById('attendance-inline-popup');
+    const attPopupText = document.getElementById('attendance-popup-text');
+    const btnSubmitAtt = document.getElementById('btn-submit-attendance');
+
+    let mediaStream = null;
+    let currentDistanceMeters = null;
+
+    const haversineMeters = (lat1, lng1, lat2, lng2) => {
+      const R = 6371000;
+      const toRad = (deg) => (deg * Math.PI) / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLng = toRad(lng2 - lng1);
+      const a = Math.sin(dLat / 2) ** 2
+        + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+      return Math.round(2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a))));
+    };
+
+    const showAttPopup = (msg) => {
+      if (!attPopup || !attPopupText) return;
+      attPopupText.textContent = msg;
+      attPopup.classList.remove('hidden', 'popup-shake');
+      void attPopup.offsetWidth;
+      attPopup.classList.add('popup-shake');
+      attPopup.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    };
+
+    const detectAttendanceGps = () => {
+      if (!navigator.geolocation) {
+        gpsStatusBox.className = 'gps-status-box is-outside';
+        gpsStatusTitle.textContent = 'Browser tidak mendukung GPS';
+        gpsStatusSub.textContent = 'Gunakan peramban modern pada ponsel dengan fitur Lokasi/GPS aktif.';
+        return;
+      }
+
+      gpsStatusBox.className = 'gps-status-box is-pending';
+      gpsStatusTitle.textContent = 'Memeriksa posisi GPS Anda...';
+      gpsStatusSub.textContent = 'Mohon tunggu sebentar, sistem sedang menghitung jarak ke titik tempat PKL.';
+
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const curLat = pos.coords.latitude;
+          const curLng = pos.coords.longitude;
+          attLatInput.value = curLat.toFixed(7);
+          attLngInput.value = curLng.toFixed(7);
+
+          currentDistanceMeters = haversineMeters(targetLat, targetLng, curLat, curLng);
+          if (currentDistanceMeters <= targetRadius) {
+            gpsStatusBox.className = 'gps-status-box is-valid';
+            gpsStatusTitle.textContent = `Anda Berada di Area PKL (${currentDistanceMeters} meter)`;
+            gpsStatusSub.textContent = `Memenuhi syarat radius maksimal ${targetRadius} m (akurasi GPS ±${Math.round(pos.coords.accuracy)} m).`;
+          } else {
+            gpsStatusBox.className = 'gps-status-box is-outside';
+            gpsStatusTitle.textContent = `Di Luar Area PKL (${currentDistanceMeters} meter)`;
+            gpsStatusSub.textContent = `Jarak Anda melebihi radius maksimal ${targetRadius} m. Silakan mendekat ke lokasi tempat PKL.`;
+          }
+        },
+        (err) => {
+          gpsStatusBox.className = 'gps-status-box is-outside';
+          gpsStatusTitle.textContent = 'Lokasi GPS Belum Diizinkan / Tidak Terdeteksi';
+          gpsStatusSub.textContent = `Pesan perangkat: ${err.message}. Izinkan akses Lokasi pada browser lalu klik Perbarui Lokasi GPS.`;
+        },
+        { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
+      );
+    };
+
+    detectAttendanceGps();
+    if (btnRefreshGps) {
+      btnRefreshGps.addEventListener('click', detectAttendanceGps);
+    }
+
+    const stopCameraStream = () => {
+      if (mediaStream) {
+        mediaStream.getTracks().forEach((track) => track.stop());
+        mediaStream = null;
+      }
+    };
+
+    if (btnStartCamera) {
+      btnStartCamera.addEventListener('click', async () => {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          showAttPopup('Kamera langsung tidak didukung di browser ini. Gunakan tombol pilih foto kamera depan di bawahnya.');
+          return;
+        }
+        try {
+          stopCameraStream();
+          mediaStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+            audio: false
+          });
+          selfieVideo.srcObject = mediaStream;
+          selfieVideo.classList.remove('hidden');
+          selfiePlaceholder.classList.add('hidden');
+          selfiePreviewImg.classList.add('hidden');
+          btnStartCamera.classList.add('hidden');
+          btnCaptureSelfie.classList.remove('hidden');
+          btnRetakeSelfie.classList.add('hidden');
+        } catch (err) {
+          showAttPopup(`Izin kamera ditolak atau tidak tersedia (${err.message}). Anda dapat memakai tombol ambil foto kamera depan di bawah.`);
+        }
+      });
+    }
+
+    if (btnCaptureSelfie) {
+      btnCaptureSelfie.addEventListener('click', () => {
+        const vw = selfieVideo.videoWidth || 480;
+        const vh = selfieVideo.videoHeight || 360;
+        selfieCanvas.width = vw;
+        selfieCanvas.height = vh;
+        const ctx = selfieCanvas.getContext('2d');
+        ctx.drawImage(selfieVideo, 0, 0, vw, vh);
+
+        const dataUrl = selfieCanvas.toDataURL('image/jpeg', 0.86);
+        attSelfieDataInput.value = dataUrl;
+        selfiePreviewImg.src = dataUrl;
+        selfiePreviewImg.classList.remove('hidden');
+        selfieVideo.classList.add('hidden');
+        selfiePlaceholder.classList.add('hidden');
+
+        btnCaptureSelfie.classList.add('hidden');
+        btnRetakeSelfie.classList.remove('hidden');
+        if (selfieFileInput) selfieFileInput.value = '';
+        stopCameraStream();
+      });
+    }
+
+    if (btnRetakeSelfie) {
+      btnRetakeSelfie.addEventListener('click', () => {
+        attSelfieDataInput.value = '';
+        selfiePreviewImg.src = '';
+        selfiePreviewImg.classList.add('hidden');
+        selfiePlaceholder.classList.remove('hidden');
+        btnRetakeSelfie.classList.add('hidden');
+        btnStartCamera.classList.remove('hidden');
+      });
+    }
+
+    if (selfieFileInput) {
+      selfieFileInput.addEventListener('change', () => {
+        const file = selfieFileInput.files && selfieFileInput.files[0];
+        if (!file) return;
+        stopCameraStream();
+        attSelfieDataInput.value = '';
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          selfiePreviewImg.src = ev.target.result;
+          selfiePreviewImg.classList.remove('hidden');
+          selfieVideo.classList.add('hidden');
+          selfiePlaceholder.classList.add('hidden');
+          btnCaptureSelfie.classList.add('hidden');
+          btnStartCamera.classList.remove('hidden');
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    window.addEventListener('beforeunload', stopCameraStream);
+
+    attForm.addEventListener('submit', (e) => {
+      if (attPopup) attPopup.classList.add('hidden');
+
+      if (!attLatInput.value || !attLngInput.value) {
+        e.preventDefault();
+        showAttPopup('Koordinat GPS Anda belum terdeteksi. Klik "Perbarui Lokasi GPS Saya" dan pastikan izin lokasi aktif.');
+        return;
+      }
+
+      if (currentDistanceMeters !== null && currentDistanceMeters > targetRadius) {
+        e.preventDefault();
+        showAttPopup(`Anda berada di luar area PKL (${currentDistanceMeters} m > batas ${targetRadius} m). Absen hanya dapat dilakukan di lokasi PKL.`);
+        return;
+      }
+
+      const hasCanvasSelfie = attSelfieDataInput.value.startsWith('data:image/');
+      const hasFileSelfie = selfieFileInput && selfieFileInput.files && selfieFileInput.files.length > 0;
+      if (!hasCanvasSelfie && !hasFileSelfie) {
+        e.preventDefault();
+        showAttPopup('Wajib mengambil foto selfie wajah terlebih dahulu untuk mencegah titip absen.');
+        return;
+      }
+
+      if (btnSubmitAtt) btnSubmitAtt.disabled = true;
     });
   }
 });

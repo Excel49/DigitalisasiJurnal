@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Attendance;
 use App\Models\Journal;
 use App\Models\JournalActivity;
 use App\Models\JournalRevision;
@@ -134,6 +135,41 @@ class MediaController extends Controller
 
         if (!Storage::disk('public')->exists($cleanPath)) {
             abort(404, 'Berkas tanda tangan tidak ditemukan.');
+        }
+
+        return Storage::disk('public')->response($cleanPath);
+    }
+
+    public function attendanceSelfie(Request $request, string $path): StreamedResponse
+    {
+        $cleanPath = ltrim(str_replace('..', '', $path), '/');
+        $user = $request->user();
+
+        $attendance = Attendance::query()
+            ->with('user')
+            ->where(function ($q) use ($cleanPath): void {
+                $q->where('check_in_selfie_path', $cleanPath)
+                    ->orWhere('check_out_selfie_path', $cleanPath);
+            })
+            ->latest('id')
+            ->first();
+
+        if (!$attendance) {
+            abort(404, 'Data foto selfie absensi tidak ditemukan.');
+        }
+
+        if ($user->isSiswa() && $attendance->user_id !== $user->id) {
+            abort(403, 'Akses ditolak: Anda tidak berhak melihat foto selfie absensi siswa lain.');
+        }
+
+        if ($user->isGuru()) {
+            if (!$attendance->user || !$this->journalService->isStudentGuidedByGuru($attendance->user, $user)) {
+                abort(403, 'Akses ditolak: Foto selfie ini milik siswa bimbingan Guru Pembimbing lain.');
+            }
+        }
+
+        if (!Storage::disk('public')->exists($cleanPath)) {
+            abort(404, 'Berkas foto selfie absensi tidak ditemukan.');
         }
 
         return Storage::disk('public')->response($cleanPath);

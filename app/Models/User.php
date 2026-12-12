@@ -30,6 +30,10 @@ class User extends Authenticatable
         'guru_pembimbing_id',
         'kelas',
         'perusahaan',
+        'pkl_latitude',
+        'pkl_longitude',
+        'pkl_radius_meters',
+        'pkl_location_locked_at',
         'profile_photo_path',
     ];
 
@@ -43,12 +47,31 @@ class User extends Authenticatable
         return [
             'password' => 'hashed',
             'is_active' => 'boolean',
+            'pkl_latitude' => 'float',
+            'pkl_longitude' => 'float',
+            'pkl_radius_meters' => 'integer',
+            'pkl_location_locked_at' => 'datetime',
         ];
     }
 
     public function journals(): HasMany
     {
         return $this->hasMany(Journal::class);
+    }
+
+    public function attendances(): HasMany
+    {
+        return $this->hasMany(Attendance::class);
+    }
+
+    public function hasPklCoordinates(): bool
+    {
+        return $this->pkl_latitude !== null && $this->pkl_longitude !== null;
+    }
+
+    public function isPklLocationLocked(): bool
+    {
+        return $this->hasPklCoordinates() && $this->pkl_location_locked_at !== null;
     }
 
     public function journalRevisions(): HasMany

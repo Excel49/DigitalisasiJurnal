@@ -6,6 +6,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\GuruJournalController;
 use App\Http\Controllers\MediaController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\SiswaAttendanceController;
 use App\Http\Controllers\SiswaJournalController;
 use Illuminate\Support\Facades\Route;
 
@@ -39,12 +40,21 @@ Route::get('/media/signature/{path}', [MediaController::class, 'signature'])
     ->middleware('auth')
     ->name('media.signature');
 
+Route::get('/media/attendance-selfie/{path}', [MediaController::class, 'attendanceSelfie'])
+    ->where('path', '.*')
+    ->middleware('auth')
+    ->name('media.attendance-selfie');
+
 /* ==================== PERAN SISWA ==================== */
 Route::middleware(['auth', 'role:SISWA'])
     ->prefix('siswa')
     ->name('siswa.')
     ->group(function (): void {
         Route::get('/dashboard', [SiswaJournalController::class, 'dashboard'])->name('dashboard');
+        Route::get('/absensi', [SiswaAttendanceController::class, 'index'])->name('attendance.index');
+        Route::post('/absensi/lokasi', [SiswaAttendanceController::class, 'saveLocation'])->name('attendance.location');
+        Route::post('/absensi/masuk', [SiswaAttendanceController::class, 'checkIn'])->name('attendance.check-in');
+        Route::post('/absensi/keluar', [SiswaAttendanceController::class, 'checkOut'])->name('attendance.check-out');
         Route::get('/jurnal/input', [SiswaJournalController::class, 'create'])->name('journals.create');
         Route::get('/jurnal/riwayat', [SiswaJournalController::class, 'history'])->name('journals.history');
         Route::get('/jurnal/riwayat/{journal}', [SiswaJournalController::class, 'show'])->name('journals.show');

@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Kelola Pengguna & Penempatan — Portal Jurnal PKL SMK PI')
+@section('title', 'Kelola Pengguna & Penempatan | Portal Jurnal PKL SMK PI')
 @section('breadcrumb', 'Kelola Pengguna')
 
 @section('content')
@@ -22,19 +22,52 @@
 
 <div class="stats-grid">
   <div class="stat-card">
-    <div class="stat-label">Total Akun Terdaftar</div>
+    <div class="stat-card-top">
+      <div class="stat-label">Total Akun Terdaftar</div>
+      <div class="stat-icon-box" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+          <circle cx="9" cy="7" r="4"></circle>
+        </svg>
+      </div>
+    </div>
     <div class="stat-value text-primary">{{ $stats['total'] }}</div>
   </div>
   <div class="stat-card">
-    <div class="stat-label">Siswa PKL</div>
+    <div class="stat-card-top">
+      <div class="stat-label">Siswa PKL</div>
+      <div class="stat-icon-box" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M22 10v6M2 10l10-5 10 5-10 5z"></path>
+          <path d="M6 12v5c3 3 9 3 12 0v-5"></path>
+        </svg>
+      </div>
+    </div>
     <div class="stat-value text-primary">{{ $stats['siswa'] }}</div>
   </div>
   <div class="stat-card">
-    <div class="stat-label">Guru Pembimbing</div>
+    <div class="stat-card-top">
+      <div class="stat-label">Guru Pembimbing</div>
+      <div class="stat-icon-box is-status-success" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+          <circle cx="12" cy="7" r="4"></circle>
+        </svg>
+      </div>
+    </div>
     <div class="stat-value text-success">{{ $stats['guru'] }}</div>
   </div>
-  <a href="{{ route('admin.users.index', ['role' => 'UNASSIGNED']) }}" class="stat-card stat-card-link">
-    <div class="stat-label">Siswa Belum Ada Pembimbing</div>
+  <a href="{{ route('admin.users.index', ['role' => 'UNASSIGNED']) }}" class="stat-card stat-card-link {{ $stats['unassigned'] > 0 ? 'is-focal-danger' : '' }}">
+    <div class="stat-card-top">
+      <div class="stat-label">Siswa Belum Ada Pembimbing</div>
+      <div class="stat-icon-box {{ $stats['unassigned'] > 0 ? 'is-status-danger' : 'is-status-success' }}" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="10"></circle>
+          <line x1="12" y1="8" x2="12" y2="12"></line>
+          <line x1="12" y1="16" x2="12.01" y2="16"></line>
+        </svg>
+      </div>
+    </div>
     <div class="stat-value {{ $stats['unassigned'] > 0 ? 'text-danger' : 'text-success' }}">{{ $stats['unassigned'] }}</div>
   </a>
 </div>
@@ -131,7 +164,7 @@
                     <span class="badge badge-waiting">Belum Ditugaskan</span>
                   @endif
                 @else
-                  <span class="small-muted">&mdash;</span>
+                  <span class="small-muted">-</span>
                 @endif
               </td>
               <td data-label="Status">

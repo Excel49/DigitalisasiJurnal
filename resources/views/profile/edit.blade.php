@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Profil Saya — Portal Jurnal PKL SMK PI')
+@section('title', 'Profil Saya | Portal Jurnal PKL SMK PI')
 @section('breadcrumb', 'Profil Pengguna')
 
 @section('content')
@@ -32,6 +32,8 @@
             id="profile-avatar-preview"
             src="{{ $avatarUrl ?? '' }}"
             alt="Pratinjau foto profil {{ $user->nama }}"
+            width="84"
+            height="84"
             class="{{ $avatarUrl ? '' : 'hidden' }}"
           >
           <span id="profile-avatar-initials" class="{{ $avatarUrl ? 'hidden' : '' }}">
@@ -60,23 +62,23 @@
 
       <div class="form-grid">
         <div class="form-group">
-          <label>Nama Lengkap</label>
-          <input type="text" value="{{ $user->nama }}" disabled aria-readonly="true" class="input-readonly">
+          <label for="ro-nama">Nama Lengkap</label>
+          <input type="text" id="ro-nama" value="{{ $user->nama }}" disabled aria-readonly="true" class="input-readonly">
         </div>
 
         <div class="form-group">
-          <label>Nomor Induk / ID</label>
-          <input type="text" value="{{ $user->nomor_induk }}" disabled aria-readonly="true" class="input-readonly">
+          <label for="ro-nomor-induk">Nomor Induk / ID</label>
+          <input type="text" id="ro-nomor-induk" value="{{ $user->nomor_induk }}" disabled aria-readonly="true" class="input-readonly">
         </div>
 
         <div class="form-group">
-          <label>Peran &amp; Kelas / Jabatan</label>
-          <input type="text" value="{{ $user->roleLabel() }} — {{ $user->kelas }}" disabled aria-readonly="true" class="input-readonly">
+          <label for="ro-peran">Peran &amp; Kelas / Jabatan</label>
+          <input type="text" id="ro-peran" value="{{ $user->roleLabel() }} ({{ $user->kelas }})" disabled aria-readonly="true" class="input-readonly">
         </div>
 
         <div class="form-group">
-          <label>Perusahaan / Instansi</label>
-          <input type="text" value="{{ $user->perusahaan ?? '-' }}" disabled aria-readonly="true" class="input-readonly">
+          <label for="ro-perusahaan">Perusahaan / Instansi</label>
+          <input type="text" id="ro-perusahaan" value="{{ $user->perusahaan ?? '-' }}" disabled aria-readonly="true" class="input-readonly">
         </div>
       </div>
 

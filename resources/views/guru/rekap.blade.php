@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Rekap Laporan PDF & Excel — Portal Jurnal PKL SMK PI')
+@section('title', 'Rekap Laporan PDF & Excel | Portal Jurnal PKL SMK PI')
 @section('breadcrumb', 'Rekap Laporan')
 
 @section('content')

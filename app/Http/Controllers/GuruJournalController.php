@@ -124,6 +124,12 @@ class GuruJournalController extends Controller
             fn (Journal $j) => $j->total_photos_count
         );
 
+        $studentAttendances = $student->attendances()
+            ->orderByDesc('tanggal')
+            ->orderByDesc('id')
+            ->limit(15)
+            ->get();
+
         $studentStats = [
             'total' => $journalStats['total'],
             'waiting' => $journalStats['waiting'],
@@ -131,6 +137,7 @@ class GuruJournalController extends Controller
             'revision' => $journalStats['revision'],
             'activities' => $totalActivities,
             'photos' => $totalPhotos,
+            'attendances_count' => $student->attendances()->whereNotNull('check_in_at')->count(),
             'latest_pemdis' => $allStudentJournals->first()?->pemdis_name,
             'last_date' => $allStudentJournals->first()?->tanggal?->format('d/m/Y'),
         ];
@@ -141,6 +148,7 @@ class GuruJournalController extends Controller
             'studentStats' => $studentStats,
             'statusFilter' => $statusFilter,
             'journals' => $filteredJournals,
+            'attendances' => $studentAttendances,
         ]);
     }
 

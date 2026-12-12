@@ -108,7 +108,7 @@ class PdfExporter
             $acts = $j->current_activities;
             $lines = [];
             foreach ($acts as $act) {
-                $item = "#{$act->urutan} [{$act->jam_mulai}-{$act->jam_selesai}] {$act->kategori}: {$act->uraian}";
+                $item = "#{$act->urutan} [{$act->jam_mulai}-{$act->jam_selesai}] {$act->kategori} - Uraian Kegiatan: {$act->uraian}";
                 if ($act->kendala) {
                     $item .= " (Kendala: {$act->kendala})";
                 }
@@ -189,7 +189,7 @@ class PdfExporter
             $acts = $j->current_activities;
             $lines = [];
             foreach ($acts as $act) {
-                $item = "#{$act->urutan} [{$act->jam_mulai}-{$act->jam_selesai}] {$act->kategori}:\n{$act->uraian}";
+                $item = "#{$act->urutan} [{$act->jam_mulai}-{$act->jam_selesai}] {$act->kategori}\nUraian Kegiatan: {$act->uraian}";
                 if ($act->kendala) {
                     $item .= "\nKendala: {$act->kendala}";
                 }

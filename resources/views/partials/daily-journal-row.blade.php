@@ -50,6 +50,6 @@
     <div class="daily-badges">
       <span class="badge {{ $badgeClass }}">{{ $journal->status_label }}</span>
     </div>
-    <span class="daily-detail-cta">Lihat Detail &rarr;</span>
+    <span class="daily-detail-cta">Lihat Detail</span>
   </div>
 </a>

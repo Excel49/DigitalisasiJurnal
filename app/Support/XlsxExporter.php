@@ -79,7 +79,7 @@ class XlsxExporter
         return $this->generateXlsx([
             [
                 'title' => 'Daftar Siswa Bimbingan',
-                'banner_title' => 'REKAPITULASI DATA SISWA BIMBINGAN PKL — SMK PRAKARYA INTERNASIONAL BANDUNG',
+                'banner_title' => 'REKAPITULASI DATA SISWA BIMBINGAN PKL - SMK PRAKARYA INTERNASIONAL BANDUNG',
                 'meta_lines' => [
                     "Pembimbing / Pengunduh: {$actor->nama} ({$actor->nomor_induk}) | Diunduh pada: {$downloadedAt}",
                     'Total Siswa Bimbingan: ' . $students->count() . ' Siswa | Total Jurnal Aktif: ' . $journals->count() . ' Jurnal',
@@ -104,7 +104,7 @@ class XlsxExporter
             ],
             [
                 'title' => 'Seluruh Jurnal Siswa',
-                'banner_title' => 'DATA KESELURUHAN JURNAL HARIAN PKL SISWA — SMK PRAKARYA INTERNASIONAL BANDUNG',
+                'banner_title' => 'DATA KESELURUHAN JURNAL HARIAN PKL SISWA - SMK PRAKARYA INTERNASIONAL BANDUNG',
                 'meta_lines' => [
                     "Pembimbing / Pengunduh: {$actor->nama} ({$actor->nomor_induk}) | Diunduh pada: {$downloadedAt}",
                 ],
@@ -198,7 +198,7 @@ class XlsxExporter
         return $this->generateXlsx([
             [
                 'title' => 'Data & Jurnal Siswa',
-                'banner_title' => "REKAPITULASI JURNAL PKL SISWA — {$student->nama} ({$student->nomor_induk})",
+                'banner_title' => "REKAPITULASI JURNAL PKL SISWA - {$student->nama} ({$student->nomor_induk})",
                 'meta_lines' => [
                     "Nama Siswa: {$student->nama} | NIS: {$student->nomor_induk} | Kelas: {$student->kelas} | Perusahaan: " . ($student->perusahaan ?? '-'),
                     'Email: ' . ($student->email ?? '-') . ' | No. Telepon: ' . ($student->no_telepon ?? '-') . " | Guru Pembimbing: {$guruName}",
@@ -225,7 +225,7 @@ class XlsxExporter
             ],
             [
                 'title' => 'Rincian Kegiatan',
-                'banner_title' => "RINCIAN PER KEGIATAN HARIAN PKL — {$student->nama} ({$student->nomor_induk})",
+                'banner_title' => "RINCIAN PER KEGIATAN HARIAN PKL - {$student->nama} ({$student->nomor_induk})",
                 'meta_lines' => [
                     "Kelas: {$student->kelas} | Perusahaan PKL: " . ($student->perusahaan ?? '-') . " | Diunduh pada: {$downloadedAt}",
                 ],
