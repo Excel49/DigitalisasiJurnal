@@ -392,7 +392,7 @@
               <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
               <circle cx="12" cy="10" r="3"></circle>
             </svg>
-            <span>Absensi</span>
+            <span>Absen</span>
           </a>
           <a href="{{ route('siswa.journals.create') }}" class="mobile-nav-item {{ request()->routeIs('siswa.journals.create') ? 'active' : '' }}">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -400,7 +400,7 @@
               <line x1="12" y1="8" x2="12" y2="16"></line>
               <line x1="8" y1="12" x2="16" y2="12"></line>
             </svg>
-            <span>Input</span>
+            <span>Input Jurnal</span>
           </a>
           <a href="{{ route('siswa.journals.history') }}" class="mobile-nav-item {{ request()->routeIs('siswa.journals.history', 'siswa.journals.show') ? 'active' : '' }}">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -464,14 +464,6 @@
             <span>Rekap</span>
           </a>
         @endif
-
-        <a href="{{ route('profile.edit') }}" class="mobile-nav-item {{ request()->routeIs('profile.*') ? 'active' : '' }}">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <path d="M20 21a8 8 0 0 0-16 0"></path>
-            <circle cx="12" cy="7" r="4"></circle>
-          </svg>
-          <span>Profil</span>
-        </a>
       </nav>
     </div>
 

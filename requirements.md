@@ -58,7 +58,7 @@ Dokumen ini mendefinisikan kebutuhan antarmuka pengguna (*User Interface* / UI) 
    - Sisi kiri memuat **Tombol Burger** dan konteks lokasi halaman (`SMK Prakarya Internasional Bandung • [Nama Halaman / Breadcrumb]`).
    - Sisi kanan memuat **Trigger Profil Pengguna** (Nama Lengkap, Peran • Kelas, dan Avatar/Inisial) yang membuka *dropdown menu* berisi ringkasan kontak, tautan **Edit Profil & Kata Sandi**, serta tombol **Keluar Sistem**.
 3. **Bottom Navigation Bar Khusus Mobile (`≤ 768px`):**
-   - Bilah navigasi bawah tetap (*fixed bottom bar*) berisi **4 ikon menu utama** sesuai peran aktif (contoh Siswa: *Dashboard, Input, Riwayat, Profil*; Guru: *Validasi, Siswa, Rekap, Profil*; Admin: *Audit, Pengguna, Rekap, Profil*) untuk perpindahan halaman cepat menggunakan ibu jari.
+   - Bilah navigasi bawah tetap (*fixed bottom bar*) berisi menu utama sesuai peran aktif tanpa menaruh menu *Profil* di bilah bawah (karena *Profil* diakses melalui tombol kanan atas `#profile-menu-btn`). Untuk **Siswa**, urutan dari kiri ke kanan secara tetap adalah: **1. Dashboard**, **2. Absen**, **3. Input Jurnal**, dan **4. Riwayat** (Guru: *Validasi, Siswa, Rekap*; Admin: *Audit, Pengguna, Rekap*).
 
 ---
 
@@ -71,8 +71,11 @@ Dokumen ini mendefinisikan kebutuhan antarmuka pengguna (*User Interface* / UI) 
 
 ### 4.2 Modul Siswa PKL
 1. **Dashboard Siswa (`/siswa/dashboard`):**
-   - Menampilkan kartu metrik ringkasan capaian jurnal pribadi (*Total Jurnal, Menunggu Validasi, Perlu Revisi, Disetujui Final*).
-   - Menyediakan tombol *Call-to-Action* (CTA) menonjol menuju **Input Jurnal Harian** serta daftar entri jurnal terbaru.
+   - Bebas dari deretan *banner* notifikasi dan tanpa daftar *Jurnal Terbaru* agar tampilan ringkas serta langsung berfokus pada tindakan harian.
+   - Menampilkan **2 Main Card Utama** yang ringkas dan *to-the-point* (tanpa kotak metadata berulang):
+     - **Main Card 1 (`Absen PKL`):** Ikon lokasi, 1 badge status (*Belum Absen / Sudah Masuk / Selesai Absen*), 1 kalimat singkat, dan tombol utama (`Absen Masuk` / `Absen Pulang` / `Lihat Absen`).
+     - **Main Card 2 (`Input Jurnal`):** Ikon tulis, 1 badge status (*Belum Diisi / Draft Tersimpan / Sudah Diisi*), 1 kalimat singkat, dan tombol utama `Isi Jurnal Hari Ini` atau `Lanjutkan Draft Hari Ini` (serta `Perbaiki Revisi` jika ada).
+   - Di bawah kedua kartu utama terdapat 4 kartu metrik ringkasan capaian jurnal pribadi (*Total Jurnal Aktif, Menunggu Validasi Guru, Disetujui Final, Perlu Revisi*).
 2. **Input & Perbaikan Jurnal Harian (Alur 2 Tahap `/siswa/jurnal/input` & `/siswa/jurnal/{id}/edit`):**
    - **Tahap 1: Formulir Rincian Kegiatan (`#step-form-box`):**
      - Pemilih **Tanggal Pelaksanaan PKL** (default hari ini).
@@ -83,8 +86,8 @@ Dokumen ini mendefinisikan kebutuhan antarmuka pengguna (*User Interface* / UI) 
        - Area teks **Uraian Kegiatan** wajib isi dengan **penghitung karakter langsung** (`0 / min. 10 karakter`).
        - Area teks **Kendala / Hambatan** (opsional).
        - **Unggah Multi-Foto Dokumentasi Wajib per Kegiatan:** Mendukung pemilihan beberapa foto sekaligus (`JPG/PNG/WEBP`, maks. 5 MB/foto, maks. 10 foto) dengan lencana penghitung (`X foto dipilih`), grid *thumbnail chip* pratinjau instan, dan tombol `×` untuk membatalkan foto tertentu sebelum dikirim.
-     - **Penyimpanan Konsep Otomatis (*Auto-Draft*):** Menyimpan ketikan sementara pada `sessionStorage` per pengguna disertai indikator lencana `Draft tersimpan otomatis`.
-     - **Mode Revisi:** Menampilkan kotak peringatan kuning berisi **Catatan Revisi Guru** di bagian atas formulir serta kolom wajib **Alasan Perubahan / Perbaikan**.
+     - **Penyimpanan Draft Kegiatan di Server (`Simpan Draft Kegiatan` / `STATUS_DRAFT`) & Auto-Draft Lokal:** Siswa dapat menyimpan kegiatan pagi/siang beserta foto ke server melalui tombol `Simpan Draft Kegiatan` (`POST /siswa/journals/draft`) tanpa harus langsung meminta tanda tangan Pemdis. Draft aman meskipun browser ditutup atau berganti perangkat, tidak muncul di antrean Guru Pembimbing, Audit Admin, maupun Cetak A4 sebelum dikirim final, dan otomatis dimuat ulang saat siswa membuka halaman `Input Jurnal` untuk dilanjutkan hingga pengesahan 1x TTD Pemdis di akhir hari.
+     - **Mode Revisi Opsi 3 (Tanggal Asli Terkunci & Tanpa Wajib TTD Ulang Pemdis):** Saat jurnal berstatus `Revisi_Guru` dibuka kembali beberapa hari kemudian (`?edit={id}`), kolom **Tanggal Pelaksanaan** dikunci pada tanggal kegiatan asli (`readonly` serta dikunci di sisi server), menampilkan kotak **Catatan Revisi Guru** serta kolom wajib **Alasan Perubahan / Perbaikan**, dan mempertahankan tanda tangan asli Pembimbing Perusahaan secara bawaan sehingga siswa cukup klik 1 tombol **`Kirim Perbaikan ke Guru`** tanpa harus mengejar TTD ulang Pemdis (dengan tombol sekunder opsional `Ganti TTD Pemdis` bila diperlukan).
    - **Tahap 2: Layar Pratinjau Terkunci & Signature Pad Pemdis (`#step-preview-box`):**
      - Saat siswa menekan `Pratinjau & Minta TTD Pemdis`, sistem memvalidasi kelengkapan seluruh kegiatan dan foto terlebih dahulu. Jika valid, formulir disembunyikan dan digantikan tampilan **Dokumen Pratinjau Terkunci** berlabel `Mode Pengesahan Pembimbing Perusahaan`.
      - Menampilkan seluruh biodata siswa, tanggal, daftar kegiatan, serta *thumbnail* foto dokumentasi secara hanya-baca agar Pembimbing Perusahaan dapat memeriksa isian dengan jelas sebelum menandatangani.

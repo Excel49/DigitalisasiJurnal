@@ -3,6 +3,7 @@
   $oldStatusLabel = match($snap['status'] ?? '') {
       'Disetujui_Final' => 'Disetujui Final',
       'Revisi_Guru' => 'Revisi Guru',
+      'Draft' => 'Draft',
       default => 'Menunggu Guru',
   };
   $snapDate = !empty($snap['tanggal']) ? \Carbon\Carbon::parse($snap['tanggal'])->format('d/m/Y') : '-';

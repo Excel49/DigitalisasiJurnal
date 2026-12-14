@@ -27,11 +27,14 @@ class JournalService
      * @return array{tanggal: string, activities: array<int, array<string, mixed>>}
      * @throws ValidationException
      */
-    public function validateJournalActivitiesInput(array $input, array $allowedExistingPhotos = []): array
+    public function validateJournalActivitiesInput(array $input, array $allowedExistingPhotos = [], bool $isDraft = false): array
     {
         $errors = [];
 
         $tanggal = trim((string) ($input['tanggal'] ?? ''));
+        if ($isDraft && $tanggal === '') {
+            $tanggal = now()->format('Y-m-d');
+        }
         if ($tanggal === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggal)) {
             $errors['tanggal'] = ['Tanggal kegiatan wajib diisi dengan format yang benar.'];
         }
@@ -39,7 +42,7 @@ class JournalService
         $rawActivities = $input['activities'] ?? null;
         if (!is_array($rawActivities) || count($rawActivities) === 0) {
             throw ValidationException::withMessages(array_merge($errors, [
-                'activities' => ['Minimal harus terdapat 1 kegiatan harian beserta foto dokumentasinya.'],
+                'activities' => ['Minimal harus terdapat 1 baris kegiatan harian.'],
             ]));
         }
 
@@ -61,8 +64,18 @@ class JournalService
             $kendalaRaw = trim((string) ($item['kendala'] ?? ''));
             $kendala = $kendalaRaw !== '' ? $kendalaRaw : null;
 
+            if ($isDraft && $kategori === '') {
+                $kategori = Journal::ALLOWED_CATEGORIES[0];
+            }
             if (!in_array($kategori, Journal::ALLOWED_CATEGORIES, true)) {
                 $errors["activities.{$idx}.kategori"] = ["Kategori pada Kegiatan #{$num} tidak valid."];
+            }
+
+            if ($isDraft && $jamMulai === '') {
+                $jamMulai = '08:00';
+            }
+            if ($isDraft && $jamSelesai === '') {
+                $jamSelesai = '16:00';
             }
 
             $startMin = $this->timeToMinutes($jamMulai);
@@ -74,15 +87,17 @@ class JournalService
             if ($endMin === null) {
                 $errors["activities.{$idx}.jam_selesai"] = ["Format jam selesai pada Kegiatan #{$num} tidak valid."];
             }
-            if ($startMin !== null && $endMin !== null && $endMin <= $startMin) {
+            if (!$isDraft && $startMin !== null && $endMin !== null && $endMin <= $startMin) {
                 $errors["activities.{$idx}.jam_selesai"] = ["Jam selesai pada Kegiatan #{$num} wajib lebih besar dari jam mulai."];
             }
 
-            if (mb_strlen($uraian) < 10) {
+            if (!$isDraft && mb_strlen($uraian) < 10) {
                 $errors["activities.{$idx}.uraian"] = ["Uraian pada Kegiatan #{$num} wajib diisi minimal 10 karakter."];
+            } elseif ($isDraft && $uraian === '') {
+                $errors["activities.{$idx}.uraian"] = ["Tuliskan minimal catatan singkat pada Kegiatan #{$num} sebelum menyimpan draft."];
             }
 
-            // Validasi Foto Dokumentasi (Minimal 1 foto, mendukung multi-foto per kegiatan)
+            // Validasi Foto Dokumentasi (Wajib saat submit final; opsional saat baru simpan Draft)
             $uploadedFiles = [];
             if (isset($item['photos']) && is_array($item['photos'])) {
                 foreach ($item['photos'] as $f) {
@@ -110,7 +125,7 @@ class JournalService
             }
 
             $totalPhotoCandidates = count($keptExistingPaths) + count($uploadedFiles);
-            if ($totalPhotoCandidates === 0) {
+            if (!$isDraft && $totalPhotoCandidates === 0) {
                 $errors["activities.{$idx}.photo"] = ["Minimal 1 foto dokumentasi pada Kegiatan #{$num} wajib diunggah."];
             } elseif ($totalPhotoCandidates > 10) {
                 $errors["activities.{$idx}.photo"] = ["Jumlah foto pada Kegiatan #{$num} maksimal 10 foto."];
@@ -191,7 +206,128 @@ class JournalService
     }
 
     /**
-     * Membuat jurnal baru beserta seluruh item kegiatan dan fotonya.
+     * Menyimpan atau memperbarui Draft kegiatan harian siswa di server (beserta foto yang sudah dipilih)
+     * tanpa perlu TTD Pemdis terlebih dahulu.
+     *
+     * @param array<string, mixed> $payload
+     */
+    public function saveDraft(User $actor, array $payload): Journal
+    {
+        if (!$actor->isSiswa()) {
+            throw new AuthorizationException('Hanya siswa yang dapat menyimpan draft kegiatan harian.');
+        }
+
+        $targetDraft = null;
+        if (!empty($payload['draft_id'])) {
+            $candidate = Journal::query()->with('activities')->find((int) $payload['draft_id']);
+            if ($candidate && $candidate->user_id === $actor->id && $candidate->isDraft()) {
+                $targetDraft = $candidate;
+            }
+        }
+
+        if (!$targetDraft && !empty($payload['tanggal'])) {
+            $targetDraft = Journal::query()
+                ->with('activities')
+                ->active()
+                ->where('user_id', $actor->id)
+                ->where('status', Journal::STATUS_DRAFT)
+                ->whereDate('tanggal', (string) $payload['tanggal'])
+                ->latest('id')
+                ->first();
+        }
+
+        $allowedExistingPhotos = $targetDraft
+            ? $targetDraft->current_activities
+                ->flatMap(fn (JournalActivity $act) => $act->all_photo_paths)
+                ->unique()
+                ->values()
+                ->all()
+            : [];
+
+        $validated = $this->validateJournalActivitiesInput($payload, $allowedExistingPhotos, true);
+
+        return DB::transaction(function () use ($actor, $validated, $targetDraft, $payload) {
+            $storedActivities = $this->storeActivityPhotos($validated['activities']);
+            $summary = $this->summarizeActivities($storedActivities);
+            $draftPemdis = trim((string) ($payload['pemdis_name'] ?? '')) ?: ($targetDraft?->pemdis_name);
+
+            if ($targetDraft) {
+                $nextVersion = $targetDraft->version + 1;
+                foreach ($storedActivities as $act) {
+                    JournalActivity::create([
+                        'journal_id' => $targetDraft->id,
+                        'journal_version' => $nextVersion,
+                        'urutan' => $act['urutan'],
+                        'kategori' => $act['kategori'],
+                        'jam_mulai' => $act['jam_mulai'],
+                        'jam_selesai' => $act['jam_selesai'],
+                        'uraian' => $act['uraian'],
+                        'kendala' => $act['kendala'],
+                        'photo_path' => $act['photo_path'],
+                        'photo_paths' => $act['photo_paths'],
+                    ]);
+                }
+
+                $targetDraft->update([
+                    'tanggal' => $validated['tanggal'],
+                    'jam_mulai' => $summary['jam_mulai'],
+                    'jam_selesai' => $summary['jam_selesai'],
+                    'kategori' => $summary['kategori'],
+                    'uraian' => $summary['uraian'],
+                    'kendala' => $summary['kendala'],
+                    'pemdis_name' => $draftPemdis,
+                    'version' => $nextVersion,
+                ]);
+
+                return $targetDraft->fresh(['activities']);
+            }
+
+            $draft = Journal::create([
+                'user_id' => $actor->id,
+                'nomor_induk' => $actor->nomor_induk,
+                'nama_siswa' => $actor->nama,
+                'kelas' => $actor->kelas,
+                'perusahaan' => $actor->perusahaan ?? '-',
+                'tanggal' => $validated['tanggal'],
+                'jam_mulai' => $summary['jam_mulai'],
+                'jam_selesai' => $summary['jam_selesai'],
+                'kategori' => $summary['kategori'],
+                'uraian' => $summary['uraian'],
+                'kendala' => $summary['kendala'],
+                'status' => Journal::STATUS_DRAFT,
+                'pemdis_name' => $draftPemdis,
+                'signature_data' => null,
+                'signed_at' => null,
+                'guru_note' => null,
+                'guru_approved_by' => null,
+                'guru_approved_at' => null,
+                'version' => 1,
+                'is_deleted' => false,
+                'deleted_at' => null,
+                'deleted_reason' => null,
+            ]);
+
+            foreach ($storedActivities as $act) {
+                JournalActivity::create([
+                    'journal_id' => $draft->id,
+                    'journal_version' => 1,
+                    'urutan' => $act['urutan'],
+                    'kategori' => $act['kategori'],
+                    'jam_mulai' => $act['jam_mulai'],
+                    'jam_selesai' => $act['jam_selesai'],
+                    'uraian' => $act['uraian'],
+                    'kendala' => $act['kendala'],
+                    'photo_path' => $act['photo_path'],
+                    'photo_paths' => $act['photo_paths'],
+                ]);
+            }
+
+            return $draft->load('activities');
+        });
+    }
+
+    /**
+     * Membuat jurnal baru (atau menyelesaikan Draft yang sudah ada) beserta pengesahan TTD Pemdis.
      *
      * @param array<string, mixed> $payload
      */
@@ -201,16 +337,66 @@ class JournalService
             throw new AuthorizationException('Hanya siswa yang dapat membuat jurnal kegiatan harian.');
         }
 
-        $validated = $this->validateJournalActivitiesInput($payload);
+        $targetDraft = null;
+        if (!empty($payload['draft_id'])) {
+            $candidate = Journal::query()->with('activities')->find((int) $payload['draft_id']);
+            if ($candidate && $candidate->user_id === $actor->id && $candidate->isDraft()) {
+                $targetDraft = $candidate;
+            }
+        }
+
+        $allowedExistingPhotos = $targetDraft
+            ? $targetDraft->current_activities
+                ->flatMap(fn (JournalActivity $act) => $act->all_photo_paths)
+                ->unique()
+                ->values()
+                ->all()
+            : [];
+
+        $validated = $this->validateJournalActivitiesInput($payload, $allowedExistingPhotos, false);
         $validApproval = $this->validatePemdisApproval(
             $payload['pemdis_name'] ?? null,
             $payload['signature_data'] ?? null
         );
 
-        return DB::transaction(function () use ($actor, $validated, $validApproval) {
+        return DB::transaction(function () use ($actor, $validated, $validApproval, $targetDraft) {
             $storedActivities = $this->storeActivityPhotos($validated['activities']);
             $summary = $this->summarizeActivities($storedActivities);
             $storedSignature = $this->storeSignatureFile($validApproval['signature_data']);
+
+            if ($targetDraft) {
+                $nextVersion = $targetDraft->version + 1;
+                foreach ($storedActivities as $act) {
+                    JournalActivity::create([
+                        'journal_id' => $targetDraft->id,
+                        'journal_version' => $nextVersion,
+                        'urutan' => $act['urutan'],
+                        'kategori' => $act['kategori'],
+                        'jam_mulai' => $act['jam_mulai'],
+                        'jam_selesai' => $act['jam_selesai'],
+                        'uraian' => $act['uraian'],
+                        'kendala' => $act['kendala'],
+                        'photo_path' => $act['photo_path'],
+                        'photo_paths' => $act['photo_paths'],
+                    ]);
+                }
+
+                $targetDraft->update([
+                    'tanggal' => $validated['tanggal'],
+                    'jam_mulai' => $summary['jam_mulai'],
+                    'jam_selesai' => $summary['jam_selesai'],
+                    'kategori' => $summary['kategori'],
+                    'uraian' => $summary['uraian'],
+                    'kendala' => $summary['kendala'],
+                    'status' => Journal::STATUS_MENUNGGU_GURU,
+                    'pemdis_name' => $validApproval['pemdis_name'],
+                    'signature_data' => $storedSignature,
+                    'signed_at' => now(),
+                    'version' => $nextVersion,
+                ]);
+
+                return $targetDraft->fresh(['activities']);
+            }
 
             $journal = Journal::create([
                 'user_id' => $actor->id,
@@ -295,13 +481,27 @@ class JournalService
             ->values()
             ->all();
 
-        $validated = $this->validateJournalActivitiesInput($payload, $allowedExistingPhotos);
-        $validApproval = $this->validatePemdisApproval(
-            $payload['pemdis_name'] ?? null,
-            $payload['signature_data'] ?? null
-        );
+        // Opsi 3: Tanggal asli jurnal tetap dikunci pada hari pelaksanaan awal
+        $payload['tanggal'] = $journal->tanggal->format('Y-m-d');
+        $validated = $this->validateJournalActivitiesInput($payload, $allowedExistingPhotos, false);
 
-        return DB::transaction(function () use ($journal, $validated, $validApproval, $reason) {
+        // Opsi 3: TTD Pemdis awal tetap berlaku tanpa wajib TTD ulang (kecuali siswa sengaja melampirkan TTD baru)
+        $rawNewSig = trim((string) ($payload['signature_data'] ?? ''));
+        if ($rawNewSig !== '') {
+            $validApproval = $this->validatePemdisApproval(
+                $payload['pemdis_name'] ?? $journal->pemdis_name,
+                $rawNewSig
+            );
+            $nextPemdisName = $validApproval['pemdis_name'];
+            $nextStoredSig = $this->storeSignatureFile($validApproval['signature_data']);
+            $nextSignedAt = now();
+        } else {
+            $nextPemdisName = trim((string) ($payload['pemdis_name'] ?? '')) ?: (string) $journal->pemdis_name;
+            $nextStoredSig = (string) $journal->signature_data;
+            $nextSignedAt = $journal->signed_at ?? now();
+        }
+
+        return DB::transaction(function () use ($journal, $validated, $nextPemdisName, $nextStoredSig, $nextSignedAt, $reason) {
             JournalRevision::create([
                 'journal_id' => $journal->id,
                 'user_id' => $journal->user_id,
@@ -317,7 +517,6 @@ class JournalService
             $newVersion = $journal->version + 1;
             $storedActivities = $this->storeActivityPhotos($validated['activities']);
             $summary = $this->summarizeActivities($storedActivities);
-            $storedSignature = $this->storeSignatureFile($validApproval['signature_data']);
 
             foreach ($storedActivities as $act) {
                 JournalActivity::create([
@@ -335,16 +534,16 @@ class JournalService
             }
 
             $journal->update([
-                'tanggal' => $validated['tanggal'],
+                'tanggal' => $journal->tanggal->format('Y-m-d'),
                 'jam_mulai' => $summary['jam_mulai'],
                 'jam_selesai' => $summary['jam_selesai'],
                 'kategori' => $summary['kategori'],
                 'uraian' => $summary['uraian'],
                 'kendala' => $summary['kendala'],
                 'status' => Journal::STATUS_MENUNGGU_GURU,
-                'pemdis_name' => $validApproval['pemdis_name'],
-                'signature_data' => $storedSignature,
-                'signed_at' => now(),
+                'pemdis_name' => $nextPemdisName,
+                'signature_data' => $nextStoredSig,
+                'signed_at' => $nextSignedAt,
                 'guru_note' => null,
                 'guru_approved_by' => null,
                 'guru_approved_at' => null,
@@ -370,9 +569,9 @@ class JournalService
             ]);
         }
 
-        if ($journal->status !== Journal::STATUS_REVISI_GURU) {
+        if (!in_array($journal->status, [Journal::STATUS_REVISI_GURU, Journal::STATUS_DRAFT], true)) {
             throw ValidationException::withMessages([
-                'journal' => ['Jurnal terkunci. Hanya jurnal berstatus Revisi Guru yang dapat dihapus oleh siswa.'],
+                'journal' => ['Jurnal terkunci. Hanya jurnal berstatus Draft atau Revisi Guru yang dapat dihapus oleh siswa.'],
             ]);
         }
 
@@ -489,7 +688,13 @@ class JournalService
                 throw new AuthorizationException('Akses ditolak: Siswa tidak dapat melihat jurnal milik siswa lain.');
             }
             $query->where('user_id', $actor->id);
+            if (!empty($filters['exclude_drafts'])) {
+                $query->where('status', '!=', Journal::STATUS_DRAFT);
+            }
         } else {
+            // Draft pribadi siswa belum disahkan Pemdis sehingga belum masuk ke antrean Guru maupun audit Admin
+            $query->where('status', '!=', Journal::STATUS_DRAFT);
+
             if ($actor->isGuru()) {
                 $query->whereHas('user', function ($uq) use ($actor): void {
                     $uq->where('role', User::ROLE_SISWA)
@@ -660,6 +865,7 @@ class JournalService
             ->with([
                 'guruPembimbing',
                 'journals' => fn ($jq) => $jq->where('is_deleted', false)
+                    ->where('status', '!=', Journal::STATUS_DRAFT)
                     ->with('activities')
                     ->orderByDesc('tanggal')
                     ->orderByDesc('id'),
@@ -736,7 +942,7 @@ class JournalService
                 'jam_selesai' => $item['jam_selesai'],
                 'uraian' => $item['uraian'],
                 'kendala' => $item['kendala'],
-                'photo_path' => $allPaths[0],
+                'photo_path' => $allPaths[0] ?? null,
                 'photo_paths' => $allPaths,
             ];
         }

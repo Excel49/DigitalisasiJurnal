@@ -135,51 +135,31 @@
     </div>
   @else
     <p class="section-helper-text" style="margin-bottom: 1rem;">
-      Masukkan koordinat tempat PKL Anda (bisa klik <strong>Ambil Titik GPS Saat Ini</strong> ketika Anda sedang berada di lokasi PKL, atau salin koordinat <code>Latitude, Longitude</code> dari Google Maps). Setelah disimpan, koordinat akan dikunci.
+      Pastikan Anda sedang berada langsung di lokasi tempat PKL dan aktifkan GPS / Izin Lokasi perangkat. Titik koordinat diambil otomatis dari GPS perangkat (tanpa input manual) lalu dikunci setelah disimpan.
     </p>
 
-    <form method="POST" action="{{ route('siswa.attendance.location', [], false) }}" id="pkl-location-form">
+    <form method="POST" action="{{ route('siswa.attendance.location', [], false) }}" id="pkl-location-form" novalidate>
       @csrf
-      <div class="form-grid-3">
-        <div class="form-group">
-          <label for="setup-lat">Latitude Tempat PKL <span class="req">*</span></label>
-          <input
-            type="text"
-            id="setup-lat"
-            name="latitude"
-            value="{{ old('latitude', $user->pkl_latitude ?? '') }}"
-            placeholder="Contoh: -6.938920"
-            required
-          >
-        </div>
+      <input type="hidden" id="setup-lat" name="latitude" value="">
+      <input type="hidden" id="setup-lng" name="longitude" value="">
 
-        <div class="form-group">
-          <label for="setup-lng">Longitude Tempat PKL <span class="req">*</span></label>
-          <input
-            type="text"
-            id="setup-lng"
-            name="longitude"
-            value="{{ old('longitude', $user->pkl_longitude ?? '') }}"
-            placeholder="Contoh: 107.605610"
-            required
-          >
-        </div>
-
-        <div class="form-group" style="display: flex; flex-direction: column; justify-content: flex-end;">
-          <button type="button" id="btn-detect-setup-gps" class="btn btn-outline-primary">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true">
-              <circle cx="12" cy="12" r="3"></circle>
-              <path d="M12 2v3m0 14v3M2 12h3m14 0h3"></path>
-            </svg>
-            <span>Ambil Titik GPS Saat Ini</span>
-          </button>
+      <div id="setup-gps-box" class="gps-status-box is-pending" style="margin-bottom: 1rem;">
+        <div class="gps-status-title" id="setup-gps-title">Mendeteksi titik GPS perangkat Anda...</div>
+        <div class="gps-status-sub" id="setup-gps-feedback">
+          Izinkan akses lokasi pada browser agar koordinat tempat PKL terisi otomatis dari GPS perangkat.
         </div>
       </div>
 
-      <div id="setup-gps-feedback" class="small-text" style="margin-bottom: 0.85rem; color: var(--text-muted);"></div>
-
       <div class="form-actions">
-        <button type="submit" class="btn btn-primary">
+        <button type="button" id="btn-detect-setup-gps" class="btn btn-outline-primary">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M12 2v3m0 14v3M2 12h3m14 0h3"></path>
+          </svg>
+          <span>Deteksi Ulang GPS Perangkat</span>
+        </button>
+
+        <button type="submit" id="btn-save-setup-gps" class="btn btn-primary" disabled>
           Simpan &amp; Kunci Titik Lokasi PKL
         </button>
       </div>

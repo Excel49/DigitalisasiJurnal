@@ -66,12 +66,14 @@ class MediaController extends Controller
 
         // Anti-IDOR & RBAC Guru: Hanya boleh mengakses foto jurnal aktif versi terbaru milik siswa bimbingannya sendiri
         if ($user->isGuru()) {
-            if ($journal->is_deleted || $activity->journal_version !== $journal->version) {
-                abort(403, 'Akses ditolak untuk foto arsip atau versi revisi lama.');
+            if ($journal->is_deleted || $journal->isDraft() || $activity->journal_version !== $journal->version) {
+                abort(403, 'Akses ditolak untuk foto arsip, draft, atau versi revisi lama.');
             }
             if (!$journal->user || !$this->journalService->isStudentGuidedByGuru($journal->user, $user)) {
                 abort(403, 'Akses ditolak: Foto ini milik siswa di bawah bimbingan Guru Pembimbing lain.');
             }
+        } elseif ($user->isAdmin() && $journal->isDraft()) {
+            abort(403, 'Akses ditolak: Draft pribadi siswa belum dikirimkan.');
         }
 
         if (!Storage::disk('public')->exists($cleanPath)) {

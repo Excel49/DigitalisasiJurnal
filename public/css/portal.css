@@ -1639,6 +1639,19 @@ textarea {
 .daily-journal-card.is-revision .daily-date-mon { color: var(--danger); }
 .daily-journal-card.is-revision .daily-date-day { color: #7f1d1d; }
 
+.daily-journal-card.is-draft .daily-date-box {
+  background: var(--info-bg);
+  border-color: var(--primary-border);
+}
+.daily-journal-card.is-draft .daily-date-mon { color: var(--info-text); }
+.daily-journal-card.is-draft .daily-date-day { color: var(--info-text); }
+
+.input-readonly {
+  background: var(--surface-muted) !important;
+  color: var(--text-muted) !important;
+  cursor: not-allowed;
+}
+
 .daily-main-info {
   min-width: 0;
 }
@@ -2235,7 +2248,8 @@ textarea {
     border-top: 1px solid var(--border);
     box-shadow: 0 -4px 16px rgba(3, 5, 32, 0.08);
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
     padding: 0.35rem 0.35rem calc(0.35rem + env(safe-area-inset-bottom, 0px));
   }
 
@@ -2244,10 +2258,13 @@ textarea {
     flex-direction: column;
     align-items: center;
     justify-content: center;
+    min-height: 44px;
     gap: 0.18rem;
     padding: 0.35rem 0.2rem;
     border-radius: 10px;
     text-decoration: none;
+    text-align: center;
+    white-space: nowrap;
     color: var(--text-subtle);
     font-size: 0.69rem;
     font-weight: 700;
@@ -3836,7 +3853,83 @@ html[data-theme="dark"] .daily-journal-card.is-revision .daily-date-day {
   color: var(--danger-text);
 }
 
+html[data-theme="dark"] .daily-journal-card.is-draft .daily-date-box {
+  background: var(--info-bg);
+  border-color: var(--primary-border);
+}
+html[data-theme="dark"] .daily-journal-card.is-draft .daily-date-mon,
+html[data-theme="dark"] .daily-journal-card.is-draft .daily-date-day {
+  color: var(--info-text);
+}
+
+/* Dua Main Card Utama pada Dashboard Siswa (Absensi PKL & Input Jurnal) */
+.dashboard-main-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.15rem;
+  margin-bottom: 1.25rem;
+}
+
+.main-feature-card {
+  margin-bottom: 0;
+  padding: 1.3rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.9rem;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.main-feature-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.main-feature-icon {
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  background: var(--primary-light);
+  border: 1px solid var(--primary-border);
+  color: var(--primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.main-feature-body h2 {
+  margin: 0 0 0.25rem;
+  font-size: 1.22rem;
+  color: var(--text);
+}
+
+.main-feature-desc {
+  margin: 0;
+  font-size: 0.92rem;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+.main-feature-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.2rem;
+}
+
 @media (max-width: 768px) {
+  .dashboard-main-cards {
+    grid-template-columns: 1fr;
+  }
+
+  .main-feature-meta {
+    grid-template-columns: 1fr;
+  }
+
   .attendance-capture-grid {
     grid-template-columns: 1fr;
   }

@@ -275,6 +275,7 @@ document.addEventListener('DOMContentLoaded', () => {
   if (journalForm) {
     const userId = journalForm.dataset.userId || 'anon';
     const isEditMode = journalForm.dataset.editMode === '1';
+    const hasServerDraft = journalForm.dataset.serverDraft === '1';
     const hasOldInput = journalForm.dataset.hasOld === '1';
     const shouldClearDraft = journalForm.dataset.clearDraft === '1';
     const draftKey = `smkpi_laravel_multidraft_${userId}`;
@@ -356,6 +357,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const formStepBox = document.getElementById('step-form-box');
     const previewStepBox = document.getElementById('step-preview-box');
+    const btnSaveDraft = document.getElementById('btn-save-draft');
+    const btnSubmitRevisionDirect = document.getElementById('btn-submit-revision-direct');
     const btnToPreview = document.getElementById('btn-to-preview');
     const btnBackToForm = document.getElementById('btn-back-to-form');
     const btnClearSig = document.getElementById('btn-clear-signature');
@@ -417,7 +420,7 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     const saveDraft = () => {
-      if (isEditMode) return;
+      if (isEditMode || hasServerDraft) return;
       const items = getCards().map((card) => ({
         kategori: card.querySelector('[data-field="kategori"]').value,
         jam_mulai: card.querySelector('[data-field="jam_mulai"]').value,
@@ -592,8 +595,8 @@ document.addEventListener('DOMContentLoaded', () => {
     getCards().forEach((c) => wireActivityCard(c));
     reindexActivities();
 
-    // Pulihkan draft multi-kegiatan jika bukan mode edit & tidak ada old() server
-    if (!isEditMode && !hasOldInput) {
+    // Pulihkan draft sessionStorage hanya jika bukan mode edit, tidak ada old() server, dan belum ada server draft
+    if (!isEditMode && !hasOldInput && !hasServerDraft) {
       const rawDraft = window.sessionStorage.getItem(draftKey);
       if (rawDraft) {
         try {
@@ -632,19 +635,19 @@ document.addEventListener('DOMContentLoaded', () => {
       return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : dateStr;
     };
 
-    btnToPreview.addEventListener('click', () => {
+    const validateFinalActivities = () => {
       formError.classList.add('hidden');
 
       const tanggal = fieldTanggal.value.trim();
       if (!tanggal) {
         showFormPopup('Tanggal pelaksanaan PKL belum diisi.', fieldTanggal);
-        return;
+        return null;
       }
 
       const cards = getCards();
       if (cards.length === 0) {
         showFormPopup('Minimal harus terdapat 1 kegiatan.');
-        return;
+        return null;
       }
 
       const parsedItems = [];
@@ -665,12 +668,12 @@ document.addEventListener('DOMContentLoaded', () => {
         const eMin = timeToMinutes(jamSelesai);
         if (sMin === null || eMin === null || eMin <= sMin) {
           showFormPopup(`Jam selesai pada Kegiatan #${num} wajib lebih besar dari jam mulai.`, jamSelesaiEl);
-          return;
+          return null;
         }
 
         if (uraian.length < 10) {
           showFormPopup(`Uraian pada Kegiatan #${num} belum lengkap (minimal 10 karakter).`, uraianEl);
-          return;
+          return null;
         }
 
         const photoSrcs = [];
@@ -681,12 +684,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (photoSrcs.length === 0) {
           showFormPopup(`Foto dokumentasi pada Kegiatan #${num} belum diunggah (minimal 1 foto).`, photoInputEl || card);
-          return;
+          return null;
         }
 
         if (photoSrcs.length > 10) {
           showFormPopup(`Jumlah foto pada Kegiatan #${num} melebihi batas maksimal 10 foto.`, photoInputEl || card);
-          return;
+          return null;
         }
 
         parsedItems.push({
@@ -703,8 +706,71 @@ document.addEventListener('DOMContentLoaded', () => {
       const reason = fieldReason ? fieldReason.value.trim() : '';
       if (isEditMode && !reason) {
         showFormPopup('Alasan perubahan / perbaikan jurnal wajib diisi.', fieldReason);
-        return;
+        return null;
       }
+
+      return { tanggal, parsedItems, reason };
+    };
+
+    if (btnSaveDraft) {
+      btnSaveDraft.addEventListener('click', () => {
+        formError.classList.add('hidden');
+
+        const tanggal = fieldTanggal.value.trim();
+        if (!tanggal) {
+          showFormPopup('Tanggal pelaksanaan PKL belum diisi.', fieldTanggal);
+          return;
+        }
+
+        const cards = getCards();
+        if (cards.length === 0) {
+          showFormPopup('Minimal harus terdapat 1 kegiatan untuk disimpan ke draft.');
+          return;
+        }
+
+        for (let i = 0; i < cards.length; i += 1) {
+          const num = i + 1;
+          const uraianEl = cards[i].querySelector('[data-field="uraian"]');
+          const uraian = (uraianEl?.value || '').trim();
+          if (!uraian) {
+            showFormPopup(`Tuliskan minimal catatan singkat pada Kegiatan #${num} sebelum menyimpan draft.`, uraianEl);
+            return;
+          }
+        }
+
+        if (journalForm.dataset.draftAction) {
+          journalForm.action = journalForm.dataset.draftAction;
+        }
+        hiddenSigInput.value = '';
+        btnSaveDraft.disabled = true;
+        btnSaveDraft.setAttribute('aria-busy', 'true');
+        const labelEl = btnSaveDraft.querySelector('span') || btnSaveDraft;
+        labelEl.textContent = 'Menyimpan Draft...';
+        journalForm.submit();
+      });
+    }
+
+    if (btnSubmitRevisionDirect) {
+      btnSubmitRevisionDirect.addEventListener('click', () => {
+        const validated = validateFinalActivities();
+        if (!validated) return;
+
+        if (journalForm.dataset.submitAction) {
+          journalForm.action = journalForm.dataset.submitAction;
+        }
+        hiddenSigInput.value = '';
+        btnSubmitRevisionDirect.disabled = true;
+        btnSubmitRevisionDirect.setAttribute('aria-busy', 'true');
+        const labelEl = btnSubmitRevisionDirect.querySelector('span') || btnSubmitRevisionDirect;
+        labelEl.textContent = 'Mengirim Perbaikan...';
+        journalForm.submit();
+      });
+    }
+
+    btnToPreview.addEventListener('click', () => {
+      const validated = validateFinalActivities();
+      if (!validated) return;
+      const { tanggal, parsedItems, reason } = validated;
 
       // Render dokumen pratinjau read-only secara aman (DOM API + textContent)
       const totalPhotos = parsedItems.reduce((acc, it) => acc + it.photoSrcs.length, 0);
@@ -808,8 +874,12 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
       }
 
+      if (journalForm.dataset.submitAction) {
+        journalForm.action = journalForm.dataset.submitAction;
+      }
       hiddenSigInput.value = sigPad.toDataURL();
       btnSubmitSigned.disabled = true;
+      btnSubmitSigned.setAttribute('aria-busy', 'true');
       journalForm.submit();
     });
   }
@@ -966,8 +1036,8 @@ document.addEventListener('DOMContentLoaded', () => {
         isNoteRequired = true;
       } else if (type === 'guru-approve') {
         modalTitle.textContent = 'Setujui Final Jurnal PKL';
-        modalDesc.textContent = 'Jurnal akan disahkan dengan status Disetujui Final dan terkunci permanen bagi siswa.';
-        modalNoteLabel.textContent = 'Catatan Guru Pembimbing (Opsional)';
+        modalDesc.textContent = 'Jurnal akan disahkan sebagai Disetujui Final. Anda dapat menyertakan catatan evaluasi atau masukan opsional tanpa meminta siswa merevisi ulang.';
+        modalNoteLabel.textContent = 'Catatan Evaluasi / Masukan Guru (Opsional)';
         modalNoteInput.name = 'guru_note';
         modalNoteInput.placeholder = 'Tambahkan catatan apresiasi atau masukan jika perlu...';
         modalSubmitBtn.textContent = 'Setujui Final';
@@ -975,7 +1045,7 @@ document.addEventListener('DOMContentLoaded', () => {
         isNoteRequired = false;
       } else if (type === 'guru-revise') {
         modalTitle.textContent = 'Minta Revisi Jurnal';
-        modalDesc.textContent = 'Siswa wajib memperbaiki isi jurnal dan meminta tanda tangan ulang dari Pembimbing Perusahaan.';
+        modalDesc.textContent = 'Siswa akan memperbaiki uraian atau foto jurnal pada tanggal pelaksanaan asli tanpa perlu meminta tanda tangan ulang dari Pembimbing Perusahaan.';
         modalNoteLabel.innerHTML = 'Catatan / Alasan Revisi <span class="req">*</span>';
         modalNoteInput.name = 'guru_note';
         modalNoteInput.placeholder = 'Jelaskan bagian yang perlu diperbaiki oleh siswa...';
@@ -997,51 +1067,82 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  /* 4. Modul Absensi PKL (Deteksi GPS Koordinat Tempat PKL + Geofence Jarak + Selfie Kamera Depan) */
+  /* 4. Modul Absensi PKL (Deteksi Otomatis GPS Perangkat Tanpa Input Manual + Geofence Jarak + Selfie Kamera Depan) */
+  const pklLocationForm = document.getElementById('pkl-location-form');
   const setupLatInput = document.getElementById('setup-lat');
   const setupLngInput = document.getElementById('setup-lng');
+  const setupGpsBox = document.getElementById('setup-gps-box');
+  const setupGpsTitle = document.getElementById('setup-gps-title');
   const btnDetectSetupGps = document.getElementById('btn-detect-setup-gps');
+  const btnSaveSetupGps = document.getElementById('btn-save-setup-gps');
   const setupGpsFeedback = document.getElementById('setup-gps-feedback');
 
-  if (setupLatInput && setupLngInput) {
-    setupLatInput.addEventListener('input', () => {
-      const val = setupLatInput.value.trim();
-      if (val.includes(',')) {
-        const parts = val.split(',').map((s) => s.trim()).filter(Boolean);
-        if (parts.length >= 2 && !Number.isNaN(Number(parts[0])) && !Number.isNaN(Number(parts[1]))) {
-          setupLatInput.value = parts[0];
-          setupLngInput.value = parts[1];
-        }
-      }
-    });
-  }
+  if (pklLocationForm && setupLatInput && setupLngInput) {
+    const detectSetupGps = () => {
+      setupLatInput.value = '';
+      setupLngInput.value = '';
+      if (btnSaveSetupGps) btnSaveSetupGps.disabled = true;
 
-  if (btnDetectSetupGps && setupLatInput && setupLngInput) {
-    btnDetectSetupGps.addEventListener('click', () => {
       if (!navigator.geolocation) {
-        if (setupGpsFeedback) setupGpsFeedback.textContent = 'Browser perangkat ini tidak mendukung deteksi GPS.';
+        if (setupGpsBox) setupGpsBox.className = 'gps-status-box is-outside';
+        if (setupGpsTitle) setupGpsTitle.textContent = 'Perangkat Tidak Mendukung GPS';
+        if (setupGpsFeedback) {
+          setupGpsFeedback.textContent = 'Browser perangkat ini tidak mendukung deteksi GPS. Gunakan peramban ponsel dengan fitur Lokasi aktif.';
+        }
         return;
       }
-      if (setupGpsFeedback) setupGpsFeedback.textContent = 'Sedang mengambil koordinat GPS presisi tinggi...';
-      btnDetectSetupGps.disabled = true;
+
+      if (setupGpsBox) setupGpsBox.className = 'gps-status-box is-pending';
+      if (setupGpsTitle) setupGpsTitle.textContent = 'Mengambil koordinat GPS perangkat...';
+      if (setupGpsFeedback) {
+        setupGpsFeedback.textContent = 'Mohon tunggu sebentar dan pastikan Anda berada langsung di lokasi tempat PKL.';
+      }
+      if (btnDetectSetupGps) btnDetectSetupGps.disabled = true;
 
       navigator.geolocation.getCurrentPosition(
         (pos) => {
-          setupLatInput.value = pos.coords.latitude.toFixed(6);
-          setupLngInput.value = pos.coords.longitude.toFixed(6);
-          if (setupGpsFeedback) {
-            setupGpsFeedback.textContent = `Koordinat berhasil diambil (akurasi ±${Math.round(pos.coords.accuracy)} m). Silakan klik Simpan & Kunci.`;
+          const latStr = pos.coords.latitude.toFixed(6);
+          const lngStr = pos.coords.longitude.toFixed(6);
+          setupLatInput.value = latStr;
+          setupLngInput.value = lngStr;
+
+          if (setupGpsBox) setupGpsBox.className = 'gps-status-box is-valid';
+          if (setupGpsTitle) {
+            setupGpsTitle.textContent = `Titik GPS Terdeteksi: ${latStr}, ${lngStr}`;
           }
-          btnDetectSetupGps.disabled = false;
+          if (setupGpsFeedback) {
+            setupGpsFeedback.textContent = `Akurasi GPS perangkat ±${Math.round(pos.coords.accuracy)} m. Klik Simpan & Kunci Titik Lokasi PKL untuk mendaftarkan titik ini.`;
+          }
+          if (btnSaveSetupGps) btnSaveSetupGps.disabled = false;
+          if (btnDetectSetupGps) btnDetectSetupGps.disabled = false;
         },
         (err) => {
+          if (setupGpsBox) setupGpsBox.className = 'gps-status-box is-outside';
+          if (setupGpsTitle) setupGpsTitle.textContent = 'Gagal Mendeteksi GPS Perangkat';
           if (setupGpsFeedback) {
-            setupGpsFeedback.textContent = `Gagal mengakses GPS (${err.message}). Pastikan izin lokasi aktif atau tempel koordinat dari Google Maps.`;
+            setupGpsFeedback.textContent = `Pesan perangkat: ${err.message}. Aktifkan GPS dan izinkan akses Lokasi pada browser, lalu klik Deteksi Ulang GPS Perangkat.`;
           }
-          btnDetectSetupGps.disabled = false;
+          if (btnDetectSetupGps) btnDetectSetupGps.disabled = false;
         },
         { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
       );
+    };
+
+    detectSetupGps();
+
+    if (btnDetectSetupGps) {
+      btnDetectSetupGps.addEventListener('click', detectSetupGps);
+    }
+
+    pklLocationForm.addEventListener('submit', (e) => {
+      if (!setupLatInput.value.trim() || !setupLngInput.value.trim()) {
+        e.preventDefault();
+        if (setupGpsBox) setupGpsBox.className = 'gps-status-box is-outside';
+        if (setupGpsTitle) setupGpsTitle.textContent = 'Titik GPS Belum Terdeteksi';
+        if (setupGpsFeedback) {
+          setupGpsFeedback.textContent = 'Aktifkan GPS perangkat dan klik Deteksi Ulang GPS Perangkat terlebih dahulu sebelum menyimpan.';
+        }
+      }
     });
   }
 

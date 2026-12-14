@@ -2,11 +2,13 @@
   $statusClass = match($journal->status) {
       'Disetujui_Final' => 'is-approved',
       'Revisi_Guru' => 'is-revision',
+      'Draft' => 'is-draft',
       default => 'is-waiting',
   };
   $badgeClass = match($journal->status) {
       'Disetujui_Final' => 'badge-approved',
       'Revisi_Guru' => 'badge-revision',
+      'Draft' => 'badge-info',
       default => 'badge-waiting',
   };
   $shortMonths = [
@@ -17,7 +19,9 @@
   $monLabel = $shortMonths[(int) $journal->tanggal->month] ?? '';
   $activitiesCount = $journal->current_activities->count();
   $photosCount = $journal->total_photos_count;
-  $detailUrl = route('siswa.journals.show', $journal);
+  $detailUrl = $journal->isDraft()
+      ? route('siswa.journals.create', ['draft' => $journal->id])
+      : route('siswa.journals.show', $journal);
 @endphp
 
 <a href="{{ $detailUrl }}" class="daily-journal-card {{ $statusClass }}">
@@ -36,7 +40,7 @@
       <span class="hide-on-mobile">{{ $journal->perusahaan }} &bull;</span>
       <span>{{ $activitiesCount }} Kegiatan</span>
       <span>&bull; {{ $photosCount }} Foto</span>
-      <span class="hide-on-mobile">&bull; Pemdis: {{ $journal->pemdis_name }}</span>
+      <span class="hide-on-mobile">&bull; Pemdis: {{ $journal->pemdis_name ?: 'Belum TTD' }}</span>
     </div>
 
     @if ($journal->status === 'Revisi_Guru' && $journal->guru_note)
@@ -50,6 +54,6 @@
     <div class="daily-badges">
       <span class="badge {{ $badgeClass }}">{{ $journal->status_label }}</span>
     </div>
-    <span class="daily-detail-cta">Lihat Detail</span>
+    <span class="daily-detail-cta">{{ $journal->isDraft() ? 'Lanjutkan Draft' : 'Lihat Detail' }}</span>
   </div>
 </a>

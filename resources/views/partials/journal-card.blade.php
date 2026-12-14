@@ -7,6 +7,7 @@
   $badgeClass = match($journal->status) {
       'Disetujui_Final' => 'badge-approved',
       'Revisi_Guru' => 'badge-revision',
+      'Draft' => 'badge-info',
       default => 'badge-waiting',
   };
   $showStudentIdentity = ($viewerRole ?? 'SISWA') !== 'SISWA';
@@ -114,29 +115,34 @@
     </div>
 
     <div class="sig-box">
-      <img
-        class="sig-thumb"
-        src="{{ $journal->signature_url }}"
-        alt="TTD Pemdis {{ $journal->pemdis_name }}"
-        width="180"
-        height="81"
-        loading="lazy"
-        data-modal-type="zoom-sig"
-        data-src="{{ $journal->signature_url }}"
-        data-pemdis="{{ $journal->pemdis_name }}"
-      >
-      <div class="sig-caption">{{ $journal->pemdis_name }}</div>
-      <div class="sig-time">TTD: {{ $journal->signed_at->format('d/m/Y H:i') }}</div>
+      @if ($journal->signature_data)
+        <img
+          class="sig-thumb"
+          src="{{ $journal->signature_url }}"
+          alt="TTD Pemdis {{ $journal->pemdis_name }}"
+          width="180"
+          height="81"
+          loading="lazy"
+          data-modal-type="zoom-sig"
+          data-src="{{ $journal->signature_url }}"
+          data-pemdis="{{ $journal->pemdis_name }}"
+        >
+        <div class="sig-caption">{{ $journal->pemdis_name }}</div>
+        <div class="sig-time">TTD: {{ $journal->signed_at?->format('d/m/Y H:i') ?? '-' }}</div>
+      @else
+        <div class="sig-caption">Belum TTD Pemdis</div>
+        <div class="sig-time">Status: Draft</div>
+      @endif
     </div>
   </div>
 
   @if (($viewerRole ?? '') === 'SISWA')
     @if ($journal->isEditableBySiswa())
       <div class="journal-footer">
-        <span class="lock-info">Terbuka untuk perbaikan sesuai catatan guru.</span>
+        <span class="lock-info">{{ $journal->isDraft() ? 'Draft belum dikirim ke Guru Pembimbing.' : 'Terbuka untuk perbaikan sesuai catatan guru (tanpa wajib TTD ulang Pemdis).' }}</span>
         <div class="item-actions">
-          <a href="{{ route('siswa.journals.create', ['edit' => $journal->id]) }}" class="btn btn-primary btn-sm">
-            Edit &amp; TTD Ulang
+          <a href="{{ $journal->isDraft() ? route('siswa.journals.create', ['draft' => $journal->id]) : route('siswa.journals.create', ['edit' => $journal->id]) }}" class="btn btn-primary btn-sm">
+            {{ $journal->isDraft() ? 'Lanjutkan Draft' : 'Perbaiki Jurnal' }}
           </a>
           <button
             type="button"

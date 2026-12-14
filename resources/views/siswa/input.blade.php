@@ -6,19 +6,42 @@
 @section('content')
 @php
   $isEdit = $editingJournal !== null;
+  $activeDraft = (!$isEdit && isset($draftJournal)) ? $draftJournal : null;
+  $hasServerDraft = $activeDraft !== null;
+
   $formAction = $isEdit
       ? route('siswa.journals.update', $editingJournal, false)
       : route('siswa.journals.store', [], false);
+  $draftAction = route('siswa.journals.draft', [], false);
 
-  $valTanggal = old('tanggal', $isEdit ? $editingJournal->tanggal->format('Y-m-d') : now()->format('Y-m-d'));
+  $valTanggal = old(
+      'tanggal',
+      $isEdit
+          ? $editingJournal->tanggal->format('Y-m-d')
+          : ($hasServerDraft ? $activeDraft->tanggal->format('Y-m-d') : now()->format('Y-m-d'))
+  );
   $valReason = old('reason', '');
-  $valPemdis = old('pemdis_name', '');
+  $valPemdis = old(
+      'pemdis_name',
+      $isEdit
+          ? (string) ($editingJournal->pemdis_name ?? '')
+          : ($hasServerDraft ? (string) ($activeDraft->pemdis_name ?? '') : '')
+  );
 
   $oldActivities = old('activities');
   if (is_array($oldActivities) && count($oldActivities) > 0) {
       $initialActivities = array_values($oldActivities);
   } elseif ($isEdit && $editingJournal->current_activities->isNotEmpty()) {
       $initialActivities = $editingJournal->current_activities->map(fn ($act) => [
+          'kategori' => $act->kategori,
+          'jam_mulai' => $act->jam_mulai,
+          'jam_selesai' => $act->jam_selesai,
+          'uraian' => $act->uraian,
+          'kendala' => $act->kendala ?? '',
+          'existing_photo_paths' => $act->all_photo_paths,
+      ])->all();
+  } elseif ($hasServerDraft && $activeDraft->current_activities->isNotEmpty()) {
+      $initialActivities = $activeDraft->current_activities->map(fn ($act) => [
           'kategori' => $act->kategori,
           'jam_mulai' => $act->jam_mulai,
           'jam_selesai' => $act->jam_selesai,
@@ -56,26 +79,31 @@
   </div>
 </div>
 
-<!-- LANGKAH VISUAL 2 TAHAP INPUT JURNAL -->
-<div class="visual-steps-bar no-print" id="journal-steps-indicator" aria-label="Tahapan Pengisian Jurnal">
-  <div class="visual-step-pill is-current" id="vstep-1">
-    <span class="visual-step-num">1</span>
-    <span>Isi Rincian Kegiatan &amp; Foto Bukti</span>
+@if (!$isEdit)
+  <!-- LANGKAH VISUAL 2 TAHAP INPUT JURNAL -->
+  <div class="visual-steps-bar no-print" id="journal-steps-indicator" aria-label="Tahapan Pengisian Jurnal">
+    <div class="visual-step-pill is-current" id="vstep-1">
+      <span class="visual-step-num">1</span>
+      <span>Isi Kegiatan (Bisa Simpan Draft)</span>
+    </div>
+    <div class="visual-step-arrow" aria-hidden="true">&rarr;</div>
+    <div class="visual-step-pill" id="vstep-2">
+      <span class="visual-step-num">2</span>
+      <span>Pratinjau &amp; Tanda Tangan Pemdis</span>
+    </div>
   </div>
-  <div class="visual-step-arrow" aria-hidden="true">&rarr;</div>
-  <div class="visual-step-pill" id="vstep-2">
-    <span class="visual-step-num">2</span>
-    <span>Pratinjau &amp; Tanda Tangan Pemdis</span>
-  </div>
-</div>
+@endif
 
 <form
   id="journal-form"
   method="POST"
   action="{{ $formAction }}"
+  data-submit-action="{{ $formAction }}"
+  data-draft-action="{{ $draftAction }}"
   enctype="multipart/form-data"
   data-user-id="{{ $user->id }}"
   data-edit-mode="{{ $isEdit ? '1' : '0' }}"
+  data-server-draft="{{ $hasServerDraft ? '1' : '0' }}"
   data-has-old="{{ session()->hasOldInput() ? '1' : '0' }}"
   data-clear-draft="{{ session('clear_draft') ? '1' : '0' }}"
   novalidate
@@ -85,6 +113,9 @@
     @method('PUT')
   @endif
   <input type="hidden" name="signature_data" id="field-signature-data" value="">
+  @if (!$isEdit)
+    <input type="hidden" name="draft_id" id="field-draft-id" value="{{ $activeDraft?->id ?? '' }}">
+  @endif
 
   <!-- SUB-VIEW A: FORM INPUT JURNAL HARIAN (MULTI-KEGIATAN + MULTI-FOTO WAJIB) -->
   <article id="step-form-box" class="card">
@@ -92,11 +123,15 @@
       <h2>
         @if ($isEdit)
           Formulir Revisi Jurnal
+        @elseif ($hasServerDraft)
+          Lanjutkan Draft Kegiatan Harian
         @else
           Rincian Kegiatan PKL Harian
         @endif
       </h2>
-      @if (!$isEdit)
+      @if ($hasServerDraft)
+        <span class="badge badge-info">Draft Tersimpan di Server</span>
+      @elseif (!$isEdit)
         <span id="draft-indicator" class="draft-badge hidden">Draft tersimpan otomatis</span>
       @endif
     </div>
@@ -105,14 +140,24 @@
       <div class="alert alert-warning" role="status">
         <strong>Catatan Revisi Guru:</strong> {{ $editingJournal->guru_note ?? '-' }}
         <p class="small-text">
-          Menyimpan perbaikan akan merekam snapshot versi lama (termasuk kegiatan, foto, dan TTD Pemdis sebelumnya) ke log riwayat revisi dan memerlukan tanda tangan ulang dari Pembimbing Perusahaan.
+          Tanggal kegiatan terkunci pada hari pelaksanaan asli ({{ $editingJournal->formatted_hari_tanggal }}) dan tanda tangan Pembimbing Perusahaan ({{ $editingJournal->pemdis_name ?: '-' }}) tetap berlaku, sehingga Anda dapat langsung mengirim perbaikan ke Guru Pembimbing tanpa perlu meminta TTD ulang.
         </p>
+      </div>
+    @elseif ($hasServerDraft)
+      <div class="alert alert-info" role="status">
+        <strong>Draft Tersimpan ({{ $activeDraft->updated_at->format('d/m/Y H:i') }}):</strong>
+        Rincian kegiatan dan foto yang sudah diunggah tersimpan aman. Anda dapat menambah kegiatan berikutnya, klik <strong>Simpan Draft Kegiatan</strong> lagi, atau klik <strong>Pratinjau &amp; Minta TTD Pemdis</strong> saat seluruh kegiatan hari ini selesai.
       </div>
     @endif
 
     <div class="form-group" style="max-width: 300px;">
       <label for="field-tanggal">Tanggal Pelaksanaan PKL <span class="req">*</span></label>
-      <input type="date" id="field-tanggal" name="tanggal" value="{{ $valTanggal }}" required>
+      @if ($isEdit)
+        <input type="date" id="field-tanggal" name="tanggal" value="{{ $valTanggal }}" readonly class="input-readonly" required>
+        <span class="small-muted">Tanggal dikunci sesuai hari pelaksanaan asli.</span>
+      @else
+        <input type="date" id="field-tanggal" name="tanggal" value="{{ $valTanggal }}" required>
+      @endif
     </div>
 
     <div id="activities-container" class="activities-stack">
@@ -272,14 +317,33 @@
       <div class="form-actions">
         @if ($isEdit)
           <a href="{{ route('siswa.journals.history') }}" class="btn btn-outline">Batal Edit</a>
+          <button type="button" id="btn-to-preview" class="btn btn-outline-primary">
+            <span>Ganti TTD Pemdis (Opsional)</span>
+          </button>
+          <button type="button" id="btn-submit-revision-direct" class="btn btn-success btn-lg">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+              <polyline points="22 4 12 14.01 9 11.01"></polyline>
+            </svg>
+            <span>Kirim Perbaikan ke Guru</span>
+          </button>
+        @else
+          <button type="button" id="btn-save-draft" class="btn btn-outline-primary btn-lg">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
+              <polyline points="17 21 17 13 7 13 7 21"></polyline>
+              <polyline points="7 3 7 8 15 8"></polyline>
+            </svg>
+            <span>Simpan Draft Kegiatan</span>
+          </button>
+          <button type="button" id="btn-to-preview" class="btn btn-primary btn-lg">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+              <circle cx="12" cy="12" r="3"></circle>
+            </svg>
+            <span>Pratinjau &amp; Minta TTD Pemdis</span>
+          </button>
         @endif
-        <button type="button" id="btn-to-preview" class="btn btn-primary btn-lg">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
-            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-            <circle cx="12" cy="12" r="3"></circle>
-          </svg>
-          <span>Pratinjau &amp; Minta TTD Pemdis</span>
-        </button>
       </div>
     </div>
   </article>

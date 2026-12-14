@@ -11,6 +11,7 @@ use LogicException;
 
 class Journal extends Model
 {
+    public const STATUS_DRAFT = 'Draft';
     public const STATUS_MENUNGGU_GURU = 'Menunggu_Guru';
     public const STATUS_DISETUJUI_FINAL = 'Disetujui_Final';
     public const STATUS_REVISI_GURU = 'Revisi_Guru';
@@ -137,9 +138,14 @@ class Journal extends Model
         return $query->where('is_deleted', true);
     }
 
+    public function isDraft(): bool
+    {
+        return !$this->is_deleted && $this->status === self::STATUS_DRAFT;
+    }
+
     public function isEditableBySiswa(): bool
     {
-        return !$this->is_deleted && $this->status === self::STATUS_REVISI_GURU;
+        return !$this->is_deleted && in_array($this->status, [self::STATUS_REVISI_GURU, self::STATUS_DRAFT], true);
     }
 
     public static function resolveSignatureUrl(?string $rawSignature): string
@@ -164,6 +170,7 @@ class Journal extends Model
     public function getStatusLabelAttribute(): string
     {
         return match ($this->status) {
+            self::STATUS_DRAFT => 'Draft (Belum Dikirim)',
             self::STATUS_DISETUJUI_FINAL => 'Disetujui Final',
             self::STATUS_REVISI_GURU => 'Revisi Guru',
             default => 'Menunggu Guru',

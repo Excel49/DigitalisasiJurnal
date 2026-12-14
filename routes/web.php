@@ -58,6 +58,7 @@ Route::middleware(['auth', 'role:SISWA'])
         Route::get('/jurnal/input', [SiswaJournalController::class, 'create'])->name('journals.create');
         Route::get('/jurnal/riwayat', [SiswaJournalController::class, 'history'])->name('journals.history');
         Route::get('/jurnal/riwayat/{journal}', [SiswaJournalController::class, 'show'])->name('journals.show');
+        Route::post('/journals/draft', [SiswaJournalController::class, 'saveDraft'])->name('journals.draft');
         Route::post('/journals', [SiswaJournalController::class, 'store'])->name('journals.store');
         Route::put('/journals/{journal}', [SiswaJournalController::class, 'update'])->name('journals.update');
         Route::patch('/journals/{journal}/soft-delete', [SiswaJournalController::class, 'softDelete'])->name('journals.soft-delete');

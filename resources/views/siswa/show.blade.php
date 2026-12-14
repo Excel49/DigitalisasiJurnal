@@ -8,6 +8,7 @@
   $badgeClass = match($journal->status) {
       'Disetujui_Final' => 'badge-approved',
       'Revisi_Guru' => 'badge-revision',
+      'Draft' => 'badge-info',
       default => 'badge-waiting',
   };
   $activities = $journal->current_activities;
@@ -30,27 +31,35 @@
       <span class="badge badge-revision">ARSIP TERHAPUS</span>
     @else
       <span class="badge {{ $badgeClass }}">{{ $journal->status_label }}</span>
-      <a href="{{ route('siswa.journals.print', ['journal_id' => $journal->id]) }}" class="btn btn-outline btn-sm">
-        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-          <polyline points="6 9 6 2 18 2 18 9"></polyline>
-          <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
-          <rect x="6" y="14" width="12" height="8"></rect>
-        </svg>
-        <span>Cetak Jurnal Ini</span>
-      </a>
+      @if (!$journal->isDraft())
+        <a href="{{ route('siswa.journals.print', ['journal_id' => $journal->id]) }}" class="btn btn-outline btn-sm">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <polyline points="6 9 6 2 18 2 18 9"></polyline>
+            <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+            <rect x="6" y="14" width="12" height="8"></rect>
+          </svg>
+          <span>Cetak Jurnal Ini</span>
+        </a>
+      @endif
     @endif
 
     @if ($journal->isEditableBySiswa())
-      <a href="{{ route('siswa.journals.create', ['edit' => $journal->id]) }}" class="btn btn-primary btn-sm">
-        Edit &amp; TTD Ulang
-      </a>
+      @if ($journal->isDraft())
+        <a href="{{ route('siswa.journals.create', ['draft' => $journal->id]) }}" class="btn btn-primary btn-sm">
+          Lanjutkan Draft
+        </a>
+      @else
+        <a href="{{ route('siswa.journals.create', ['edit' => $journal->id]) }}" class="btn btn-primary btn-sm">
+          Perbaiki Jurnal
+        </a>
+      @endif
       <button
         type="button"
         class="btn btn-danger btn-sm"
         data-modal-type="soft-delete"
         data-url="{{ route('siswa.journals.soft-delete', $journal, false) }}"
       >
-        Hapus Jurnal
+        {{ $journal->isDraft() ? 'Hapus Draft' : 'Hapus Jurnal' }}
       </button>
     @endif
   </div>
@@ -61,6 +70,11 @@
     <strong>Jurnal Ini Berada di Arsip Terhapus:</strong>
     Dihapus pada {{ $journal->deleted_at ? $journal->deleted_at->format('d/m/Y H:i') : '-' }}.
     Alasan: {{ $journal->deleted_reason ?? '-' }}
+  </div>
+@elseif ($journal->isDraft())
+  <div class="alert alert-info">
+    <strong>Draft Belum Dikirim:</strong>
+    Kegiatan ini masih tersimpan sebagai draft pribadi dan belum masuk ke antrean Guru Pembimbing. Klik <strong>Lanjutkan Draft</strong> untuk melengkapi foto dan meminta tanda tangan Pembimbing Perusahaan.
   </div>
 @elseif ($journal->status === 'Revisi_Guru' && $journal->guru_note)
   <div class="alert alert-warning">
@@ -199,19 +213,24 @@
 
       <div class="sig-box" style="margin-top: 1rem;">
         <span class="journal-label">Tanda Tangan Pembimbing Perusahaan</span>
-        <img
-          class="sig-thumb"
-          src="{{ $journal->signature_url }}"
-          alt="TTD Pemdis {{ $journal->pemdis_name }}"
-          width="200"
-          height="90"
-          loading="lazy"
-          data-modal-type="zoom-sig"
-          data-src="{{ $journal->signature_url }}"
-          data-pemdis="{{ $journal->pemdis_name }}"
-        >
-        <div class="sig-caption">{{ $journal->pemdis_name }}</div>
-        <div class="sig-time">Disahkan: {{ $journal->signed_at->format('d/m/Y H:i') }}</div>
+        @if ($journal->signature_data)
+          <img
+            class="sig-thumb"
+            src="{{ $journal->signature_url }}"
+            alt="TTD Pemdis {{ $journal->pemdis_name }}"
+            width="200"
+            height="90"
+            loading="lazy"
+            data-modal-type="zoom-sig"
+            data-src="{{ $journal->signature_url }}"
+            data-pemdis="{{ $journal->pemdis_name }}"
+          >
+          <div class="sig-caption">{{ $journal->pemdis_name }}</div>
+          <div class="sig-time">Disahkan: {{ $journal->signed_at?->format('d/m/Y H:i') ?? '-' }}</div>
+        @else
+          <div class="sig-caption" style="margin-top: 0.45rem;">Belum Ditandatangani</div>
+          <div class="sig-time">Jurnal masih berupa draft dan belum disahkan Pemdis.</div>
+        @endif
       </div>
 
       @if (!$journal->isEditableBySiswa() && !$journal->is_deleted)

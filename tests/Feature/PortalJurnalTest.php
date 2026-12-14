@@ -445,6 +445,10 @@ class PortalJurnalTest extends TestCase
         $dashRes->assertOk();
         $dashRes->assertSee('burger-toggle-btn', false);
         $dashRes->assertSee('profile-menu-btn', false);
+        $dashRes->assertSee('Absen PKL');
+        $dashRes->assertSee('Input Jurnal');
+        $dashRes->assertDontSee('Jurnal Terbaru Saya');
+        $dashRes->assertDontSee('attendance-quick-banner', false);
         $dashRes->assertDontSee('id="journal-form"', false);
 
         $inputRes = $this->actingAs($this->siswaA)->get(route('siswa.journals.create'));
@@ -976,6 +980,15 @@ class PortalJurnalTest extends TestCase
 
     public function test_pkl_geofence_attendance_and_selfie_anti_titip_absen_and_rbac(): void
     {
+        // 0. Halaman absensi siswa tidak lagi menampilkan input teks manual Latitude/Longitude (hanya hidden input dari GPS perangkat)
+        $attPageHtml = (string) $this->actingAs($this->siswaA)
+            ->get(route('siswa.attendance.index'))
+            ->assertOk()
+            ->getContent();
+        $this->assertStringContainsString('type="hidden" id="setup-lat" name="latitude"', $attPageHtml);
+        $this->assertStringContainsString('type="hidden" id="setup-lng" name="longitude"', $attPageHtml);
+        $this->assertStringNotContainsString('placeholder="Contoh: -6.938920"', $attPageHtml);
+
         // 1. Siswa menyimpan titik koordinat tempat PKL (contoh: -6.938920, 107.605610) -> otomatis terkunci
         $this->actingAs($this->siswaA)
             ->post(route('siswa.attendance.location'), [
@@ -1108,5 +1121,167 @@ class PortalJurnalTest extends TestCase
             $this->assertStringNotContainsString('—', $html);
             $this->assertStringNotContainsString('&mdash;', $html);
         }
+    }
+
+    public function test_server_side_draft_journal_lifecycle_and_isolation_from_guru_admin_and_print(): void
+    {
+        $today = now()->format('Y-m-d');
+
+        // 1. Siswa menyimpan kegiatan pagi sebagai Draft TANPA foto & TANPA tanda tangan Pemdis
+        $draftRes = $this->actingAs($this->siswaA)->post(route('siswa.journals.draft'), [
+            'tanggal' => $today,
+            'activities' => [
+                [
+                    'kategori' => 'Praktik Industri / PKL',
+                    'jam_mulai' => '08:00',
+                    'jam_selesai' => '11:30',
+                    'uraian' => 'Pengecekan panel router ruang server pagi',
+                    'kendala' => '',
+                ],
+            ],
+        ]);
+
+        $draft = Journal::query()
+            ->where('user_id', $this->siswaA->id)
+            ->where('status', Journal::STATUS_DRAFT)
+            ->firstOrFail();
+
+        $draftRes->assertRedirect(route('siswa.journals.create', ['draft' => $draft->id]));
+        $this->assertNull($draft->signature_data);
+        $this->assertNull($draft->signed_at);
+        $this->assertCount(1, $draft->current_activities);
+
+        // 2. Dashboard Siswa menampilkan status Draft Tersimpan & tombol Lanjutkan Draft Hari Ini
+        $dashHtml = (string) $this->actingAs($this->siswaA)->get(route('siswa.dashboard'))->getContent();
+        $this->assertStringContainsString('Draft Tersimpan', $dashHtml);
+        $this->assertStringContainsString('Lanjutkan Draft Hari Ini', $dashHtml);
+
+        // 3. Membuka /siswa/jurnal/input otomatis memuat ulang draft hari ini
+        $autoResumeHtml = (string) $this->actingAs($this->siswaA)->get(route('siswa.journals.create'))->getContent();
+        $this->assertStringContainsString('Pengecekan panel router ruang server pagi', $autoResumeHtml);
+        $this->assertStringContainsString('value="' . $draft->id . '"', $autoResumeHtml);
+
+        // 4. Draft siswa TIDAK BOLEH bocor ke antrean Guru Pembimbing, Audit Admin, maupun lembar Cetak A4
+        $guruHtml = (string) $this->actingAs($this->guru)->get(route('guru.dashboard'))->getContent();
+        $this->assertStringNotContainsString('Pengecekan panel router ruang server pagi', $guruHtml);
+
+        $adminHtml = (string) $this->actingAs($this->admin)->get(route('admin.dashboard'))->getContent();
+        $this->assertStringNotContainsString('Pengecekan panel router ruang server pagi', $adminHtml);
+
+        $printHtml = (string) $this->actingAs($this->siswaA)->get(route('siswa.journals.print'))->getContent();
+        $this->assertStringNotContainsString('Pengecekan panel router ruang server pagi', $printHtml);
+
+        // 5. Sore hari siswa menambahkan kegiatan ke-2 + foto lalu meminta 1x TTD Pemdis -> Draft dipromosikan ke Menunggu_Guru
+        $submitRes = $this->actingAs($this->siswaA)->post(route('siswa.journals.store'), [
+            'draft_id' => $draft->id,
+            'tanggal' => $today,
+            'activities' => [
+                [
+                    'kategori' => 'Praktik Industri / PKL',
+                    'jam_mulai' => '08:00',
+                    'jam_selesai' => '11:30',
+                    'uraian' => 'Pengecekan panel router ruang server pagi hingga tuntas',
+                    'kendala' => '',
+                    'photos' => [$this->fakePhoto('pagi.png')],
+                ],
+                [
+                    'kategori' => Journal::ALLOWED_CATEGORIES[1],
+                    'jam_mulai' => '13:00',
+                    'jam_selesai' => '16:00',
+                    'uraian' => 'Penggantian konektor RJ45 dan pengujian ping antar gedung',
+                    'kendala' => 'Satu kabel cadangan perlu diganti',
+                    'photos' => [$this->fakePhoto('sore.png')],
+                ],
+            ],
+            'pemdis_name' => 'Ir. Hendra Wijaya',
+            'signature_data' => self::VALID_PNG_SIG_1,
+        ]);
+
+        $submitRes->assertRedirect(route('siswa.dashboard'));
+
+        $draft->refresh();
+        $this->assertSame(Journal::STATUS_MENUNGGU_GURU, $draft->status);
+        $this->assertSame('Ir. Hendra Wijaya', $draft->pemdis_name);
+        $this->assertNotNull($draft->signature_data);
+        $this->assertNotNull($draft->signed_at);
+        $this->assertCount(2, $draft->current_activities);
+
+        // Sekarang jurnal sudah terlihat di antrean Guru Pembimbing
+        $guruAfterHtml = (string) $this->actingAs($this->guru)->get(route('guru.dashboard'))->getContent();
+        $this->assertStringContainsString('Penggantian konektor RJ45 dan pengujian ping antar gedung', $guruAfterHtml);
+    }
+
+    public function test_opsi3_revision_locks_original_date_preserves_pemdis_signature_and_mobile_navbar_order(): void
+    {
+        $waitingJournal = Journal::query()
+            ->where('user_id', $this->siswaA->id)
+            ->where('status', Journal::STATUS_MENUNGGU_GURU)
+            ->firstOrFail();
+
+        $this->actingAs($this->guru)
+            ->patch(route('guru.journals.revise', $waitingJournal), [
+                'guru_note' => 'Mohon perjelas rincian teknis perbaikan perangkat jaringan.',
+            ])
+            ->assertRedirect();
+
+        $revJournal = $waitingJournal->fresh(['activities']);
+
+        $originalDate = $revJournal->tanggal->format('Y-m-d');
+        $originalPemdis = $revJournal->pemdis_name;
+        $originalSig = $revJournal->signature_data;
+        $originalVersion = $revJournal->version;
+        $existingPhoto = $revJournal->current_activities->firstOrFail()->all_photo_paths[0];
+
+        // 1. Halaman edit revisi menampilkan tanggal readonly & tombol langsung Kirim Perbaikan ke Guru
+        $editPageHtml = (string) $this->actingAs($this->siswaA)
+            ->get(route('siswa.journals.create', ['edit' => $revJournal->id]))
+            ->getContent();
+        $this->assertStringContainsString('Kirim Perbaikan ke Guru', $editPageHtml);
+        $this->assertStringContainsString('readonly', $editPageHtml);
+
+        // 2. Siswa mengirim perbaikan TANPA TTD ulang Pemdis (signature_data kosong) dan mencoba mengubah tanggal -> tanggal tetap terkunci pada tanggal asli!
+        $tamperedDate = '2099-01-01';
+        $updateRes = $this->actingAs($this->siswaA)->put(route('siswa.journals.update', $revJournal), [
+            'tanggal' => $tamperedDate,
+            'reason' => 'Memperjelas rincian teknis perbaikan sesuai arahan Guru Pembimbing',
+            'activities' => [
+                [
+                    'kategori' => Journal::ALLOWED_CATEGORIES[0],
+                    'jam_mulai' => '08:00',
+                    'jam_selesai' => '15:30',
+                    'uraian' => 'Melakukan kalibrasi ulang perangkat jaringan dan dokumentasi port switch',
+                    'kendala' => 'Tidak ada kendala lanjutan',
+                    'existing_photo_paths' => [$existingPhoto],
+                ],
+            ],
+            'signature_data' => '',
+        ]);
+
+        $updateRes->assertRedirect(route('siswa.dashboard'));
+
+        $revJournal->refresh();
+        $this->assertSame($originalDate, $revJournal->tanggal->format('Y-m-d'));
+        $this->assertSame($originalPemdis, $revJournal->pemdis_name);
+        $this->assertSame($originalSig, $revJournal->signature_data);
+        $this->assertSame(Journal::STATUS_MENUNGGU_GURU, $revJournal->status);
+        $this->assertSame($originalVersion + 1, $revJournal->version);
+
+        $this->assertDatabaseHas('journal_revisions', [
+            'journal_id' => $revJournal->id,
+            'version_number' => $originalVersion,
+            'action_type' => JournalRevision::ACTION_EDIT,
+        ]);
+
+        // 3. Verifikasi urutan Bottom Navbar Mobile Siswa: Dashboard -> Absen -> Input Jurnal -> Riwayat (tanpa Profil di navbar bawah)
+        $dashHtml = (string) $this->actingAs($this->siswaA)->get(route('siswa.dashboard'))->getContent();
+        $this->assertMatchesRegularExpression(
+            '/<nav class="mobile-bottom-nav[^"]*"[^>]*>.*<span>Dashboard<\/span>.*<span>Absen<\/span>.*<span>Input Jurnal<\/span>.*<span>Riwayat<\/span>.*<\/nav>/s',
+            $dashHtml
+        );
+        preg_match('/<nav class="mobile-bottom-nav[^"]*"[^>]*>(.*?)<\/nav>/s', $dashHtml, $navMatch);
+        $this->assertNotEmpty($navMatch[1] ?? '');
+        $this->assertStringNotContainsString('<span>Profil</span>', $navMatch[1]);
+        // Profil tetap tersedia di pojok kanan atas
+        $this->assertStringContainsString('id="profile-menu-btn"', $dashHtml);
     }
 }

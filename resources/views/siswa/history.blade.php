@@ -56,6 +56,7 @@
         <input type="hidden" name="tab" value="aktif">
         <select name="status" aria-label="Filter status jurnal" onchange="this.form.submit()">
           <option value="ALL" {{ $statusFilter === 'ALL' ? 'selected' : '' }}>Semua Status</option>
+          <option value="Draft" {{ $statusFilter === 'Draft' ? 'selected' : '' }}>Draft (Belum Dikirim)</option>
           <option value="Menunggu_Guru" {{ $statusFilter === 'Menunggu_Guru' ? 'selected' : '' }}>Menunggu Guru</option>
           <option value="Disetujui_Final" {{ $statusFilter === 'Disetujui_Final' ? 'selected' : '' }}>Disetujui Final</option>
           <option value="Revisi_Guru" {{ $statusFilter === 'Revisi_Guru' ? 'selected' : '' }}>Revisi Guru</option>

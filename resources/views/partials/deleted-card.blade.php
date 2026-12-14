@@ -86,19 +86,23 @@
     </div>
 
     <div class="sig-box">
-      <img
-        class="sig-thumb"
-        src="{{ $journal->signature_url }}"
-        alt="TTD Pemdis {{ $journal->pemdis_name }}"
-        width="180"
-        height="81"
-        loading="lazy"
-        data-modal-type="zoom-sig"
-        data-src="{{ $journal->signature_url }}"
-        data-pemdis="{{ $journal->pemdis_name }}"
-      >
-      <div class="sig-caption">{{ $journal->pemdis_name }}</div>
-      <div class="sig-time">TTD: {{ $journal->signed_at->format('d/m/Y H:i') }}</div>
+      @if ($journal->signature_data)
+        <img
+          class="sig-thumb"
+          src="{{ $journal->signature_url }}"
+          alt="TTD Pemdis {{ $journal->pemdis_name }}"
+          width="180"
+          height="81"
+          loading="lazy"
+          data-modal-type="zoom-sig"
+          data-src="{{ $journal->signature_url }}"
+          data-pemdis="{{ $journal->pemdis_name }}"
+        >
+        <div class="sig-caption">{{ $journal->pemdis_name }}</div>
+        <div class="sig-time">TTD: {{ $journal->signed_at?->format('d/m/Y H:i') ?? '-' }}</div>
+      @else
+        <div class="sig-caption">Draft (Belum TTD Pemdis)</div>
+      @endif
     </div>
   </div>
 </article>
